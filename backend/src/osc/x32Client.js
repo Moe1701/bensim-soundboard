@@ -3,7 +3,7 @@ const osc = require('osc');
 // ACHTUNG: Die IP-Adresse deines echten X32 Mischpults im Simulationszentrum.
 // Für die Offline-Entwicklung ist das gerade ein Dummy-Wert.
 const X32_IP = '192.168.1.100'; 
-const X32_PORT = 10024; // Standard-Port für X32 OSC
+const X32_PORT = 10023; // Standard-Port für X32 OSC
 
 let udpPort;
 
