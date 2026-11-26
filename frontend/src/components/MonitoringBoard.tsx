@@ -65,7 +65,7 @@ export function MonitoringBoard({ onAudioUpdate }: MonitoringBoardProps) {
         </h2>
       </div>
 
-      <div className="grid grid-cols-5 lg:grid-cols-10 gap-2 flex-1 min-h-0">
+      <div className="grid grid-cols-5 lg:grid-cols-11 gap-2 flex-1 min-h-0">
         {INPUT_CHANNELS.map(ch => (
           <div 
             key={ch.id} 
