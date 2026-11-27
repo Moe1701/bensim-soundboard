@@ -1,17 +1,29 @@
-import type { InstructorRole } from '../types/audio';
+import type { InstructorNames, InstructorRole } from '../types/audio';
 
-export const ROLES: { id: InstructorRole; label: string }[] = [
-  { id: 'instructor-1', label: 'Instruktor 1' },
-  { id: 'instructor-2', label: 'Instruktor 2' },
-  { id: 'instructor-3', label: 'Instruktor 3' },
+export const DEFAULT_INSTRUCTOR_NAMES: InstructorNames = {
+  'instructor-1': 'Trainer 1',
+  'instructor-2': 'Trainer 2',
+  'instructor-3': 'Trainer 3',
+};
+
+export const ROLES: { id: InstructorRole; label: string; short: string }[] = [
+  { id: 'instructor-1', label: 'Trainer 1', short: 'T1' },
+  { id: 'instructor-2', label: 'Trainer 2', short: 'T2' },
+  { id: 'instructor-3', label: 'Trainer 3', short: 'T3' },
 ];
 
-// Die initiale IP des Linux-Backend-Rechners im Regie-Rack.
-// (Im Entwicklungsmodus nutzen wir vorerst localhost)
-// window.location.hostname liest automatisch die IP des PCs aus, der die Website hostet!
+// Kurzform für die schmalen 3-fach-Master-Fader in Spalte 11
+export function getShortTrainerName(role: InstructorRole, names?: InstructorNames): string {
+  const full = (names?.[role] || DEFAULT_INSTRUCTOR_NAMES[role]).trim();
+  const defaultName = DEFAULT_INSTRUCTOR_NAMES[role];
+  if (full === defaultName) {
+    return ROLES.find((r) => r.id === role)?.short || full;
+  }
+  return full.length > 5 ? full.slice(0, 5) : full;
+}
+
 export const WS_URL = `ws://${window.location.hostname}:8080`;
 
-// Eine Vorlage für einen komplett zurückgesetzten (leeren) Talkback-Status
 export const DEFAULT_TALKBACK_ROUTING = {
   vog: false,
   raum: false,

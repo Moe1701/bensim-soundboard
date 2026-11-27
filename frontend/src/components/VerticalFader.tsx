@@ -15,29 +15,29 @@ interface VerticalFaderProps {
 
 const ACCENT_STYLES: Record<FaderAccent, { fill: string; thumb: string; text: string }> = {
   blue: {
-    fill: 'bg-blue-500',
-    thumb: 'border-blue-600',
-    text: 'text-blue-700',
+    fill: 'bg-blue-600',
+    thumb: 'border-blue-700',
+    text: 'text-slate-900',
   },
   emerald: {
-    fill: 'bg-emerald-500',
-    thumb: 'border-emerald-600',
-    text: 'text-emerald-700',
+    fill: 'bg-emerald-600',
+    thumb: 'border-emerald-700',
+    text: 'text-slate-900',
   },
   amber: {
     fill: 'bg-amber-500',
     thumb: 'border-amber-600',
-    text: 'text-amber-700',
+    text: 'text-slate-900',
   },
   indigo: {
-    fill: 'bg-indigo-500',
-    thumb: 'border-indigo-600',
-    text: 'text-indigo-700',
+    fill: 'bg-indigo-600',
+    thumb: 'border-indigo-700',
+    text: 'text-slate-900',
   },
   slate: {
-    fill: 'bg-slate-700',
-    thumb: 'border-slate-800',
-    text: 'text-slate-700',
+    fill: 'bg-slate-800',
+    thumb: 'border-slate-900',
+    text: 'text-slate-900',
   },
 };
 
@@ -83,7 +83,6 @@ export function VerticalFader({
     isDraggingRef.current = true;
     lastSentValueRef.current = clampedValue;
     e.currentTarget.setPointerCapture(e.pointerId);
-    // Sofortiger Klick-to-Jump an die angeklickte Position
     updateFromClientY(e.clientY);
   };
 
@@ -102,34 +101,44 @@ export function VerticalFader({
 
   return (
     <div className="flex flex-col items-center w-full h-full select-none min-h-0">
-      {/* Kompakte Prozent-Anzeige oben */}
+      {/* Kontraststarke Prozent-Anzeige */}
       {showValue && (
         <div
-          className={`font-mono font-bold leading-none mb-1.5 shrink-0 ${
-            compact ? 'text-[9px]' : 'text-[10px]'
+          className={`font-mono font-extrabold leading-none mb-1.5 shrink-0 ${
+            compact ? 'text-[10px]' : 'text-xs'
           } ${isMuted ? 'text-slate-400 line-through' : styles.text}`}
         >
           {clampedValue}%
         </div>
       )}
 
-      {/* Klick- & Ziehbereich inkl. Skala */}
+      {/* Klick- & Ziehbereich inkl. gut lesbarer Skala */}
       <div className="relative flex-1 w-full flex items-center justify-center min-h-[70px] py-2">
-        {/* Prozent-Skala links neben der Spur */}
         {!compact && (
-          <div className="absolute left-0.5 inset-y-2 flex flex-col justify-between pointer-events-none select-none z-0">
-            {SCALE_TICKS.map((tick) => (
-              <div key={tick} className="flex items-center gap-0.5">
-                <span className="text-[8px] font-mono leading-none text-slate-400 w-4 text-right">
-                  {tick}
-                </span>
-                <span className="w-1.5 h-px bg-slate-300" />
-              </div>
-            ))}
+          <div className="absolute left-0 inset-y-2 flex flex-col justify-between pointer-events-none select-none z-0">
+            {SCALE_TICKS.map((tick) => {
+              const isMajor = tick === 100 || tick === 50 || tick === 0;
+              return (
+                <div key={tick} className="flex items-center gap-1">
+                  <span
+                    className={`text-[10px] font-mono leading-none w-6 text-right ${
+                      isMajor ? 'font-bold text-slate-700' : 'font-semibold text-slate-500'
+                    }`}
+                  >
+                    {tick}
+                  </span>
+                  <span
+                    className={`h-px ${
+                      isMajor ? 'w-2 bg-slate-500' : 'w-1.5 bg-slate-400'
+                    }`}
+                  />
+                </div>
+              );
+            })}
           </div>
         )}
 
-        {/* Interaktive Fader-Spur (breiter Klick-Korridor für einfache Mausbedienung) */}
+        {/* Interaktive Fader-Spur */}
         <div
           ref={trackRef}
           role="slider"
@@ -142,21 +151,21 @@ export function VerticalFader({
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
           className={`relative h-full flex justify-center cursor-pointer touch-none z-10 ${
-            compact ? 'w-7' : 'w-10 ml-3'
+            compact ? 'w-7' : 'w-10 ml-5'
           }`}
         >
           {/* Hintergrund-Spur */}
           <div
-            className={`absolute inset-y-0 rounded-full bg-slate-200 pointer-events-none ${
-              compact ? 'w-1.5' : 'w-2'
+            className={`absolute inset-y-0 rounded-full bg-slate-300 pointer-events-none ${
+              compact ? 'w-1.5' : 'w-2.5'
             }`}
           />
 
-          {/* Feine Teilstriche im Compact-Modus direkt an der Spur */}
+          {/* Teilstriche im Compact-Modus */}
           {compact && (
             <div className="absolute inset-y-0 inset-x-0 flex flex-col justify-between items-center pointer-events-none">
               {SCALE_TICKS.map((tick) => (
-                <div key={tick} className="w-3.5 h-px bg-slate-300/80" />
+                <div key={tick} className="w-4 h-px bg-slate-400" />
               ))}
             </div>
           )}
@@ -164,16 +173,16 @@ export function VerticalFader({
           {/* Aktive Pegel-Füllung */}
           <div
             className={`absolute bottom-0 rounded-full pointer-events-none transition-colors ${
-              compact ? 'w-1.5' : 'w-2'
-            } ${isMuted ? 'bg-slate-300' : styles.fill}`}
+              compact ? 'w-1.5' : 'w-2.5'
+            } ${isMuted ? 'bg-slate-400' : styles.fill}`}
             style={{ height: `${clampedValue}%` }}
           />
 
           {/* Fader-Kappe (Thumb) */}
           <div
             className={`absolute bg-white border-2 rounded-md shadow-md pointer-events-none flex items-center justify-center transition-colors ${
-              compact ? 'w-5 h-3.5' : 'w-7 h-4'
-            } ${isMuted ? 'border-slate-300' : styles.thumb}`}
+              compact ? 'w-5 h-3.5' : 'w-8 h-4.5 py-1'
+            } ${isMuted ? 'border-slate-400' : styles.thumb}`}
             style={{
               bottom: `${clampedValue}%`,
               transform: 'translateY(50%)',
@@ -181,8 +190,8 @@ export function VerticalFader({
           >
             <div
               className={`h-0.5 rounded-full ${
-                compact ? 'w-2.5' : 'w-3.5'
-              } ${isMuted ? 'bg-slate-300' : 'bg-slate-400'}`}
+                compact ? 'w-2.5' : 'w-4'
+              } ${isMuted ? 'bg-slate-400' : 'bg-slate-700'}`}
             />
           </div>
         </div>

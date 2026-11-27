@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { ClientSession, InstructorRole, RegieFocus } from './types/audio';
+import { DEFAULT_INSTRUCTOR_NAMES } from './utils/constants';
 import { Header } from './components/Header';
 import { MonitoringBoard } from './components/MonitoringBoard';
 import { RoleSelector } from './components/RoleSelector';
@@ -11,19 +12,26 @@ export default function App() {
   const [session, setSession] = useState<ClientSession | null>(null);
   const [regieFocus, setRegieFocus] = useState<RegieFocus>('all');
 
-  const { isConnected, mixerState, sendAudioUpdate, claimVideoMaster } = useOscConnection(
-    session?.role ?? null
-  );
+  const {
+    isConnected,
+    mixerState,
+    sendAudioUpdate,
+    updateInstructorName,
+    claimVideoMaster,
+  } = useOscConnection(session?.role ?? null);
+
+  const instructorNames = mixerState?.instructorNames ?? DEFAULT_INSTRUCTOR_NAMES;
 
   if (!session) {
     return <RoleSelector onSelectSession={setSession} />;
   }
 
-  // Betriebsart 3: Handy / Pocket-PTT (nur 4 PTT-Buttons für das eigene Mikrofon)
+  // Betriebsart 3: Handy / Pocket-PTT
   if (session.mode === 'pocket-ptt') {
     return (
       <PocketTalkback
         role={session.role as InstructorRole}
+        instructorNames={instructorNames}
         isConnected={isConnected}
         onAudioUpdate={sendAudioUpdate}
         onExit={() => setSession(null)}
@@ -39,6 +47,8 @@ export default function App() {
         mode={session.mode}
         regieFocus={regieFocus}
         onChangeRegieFocus={setRegieFocus}
+        instructorNames={instructorNames}
+        onUpdateInstructorName={updateInstructorName}
         isConnected={isConnected}
         onClaimVideoMaster={() =>
           claimVideoMaster(
@@ -59,6 +69,7 @@ export default function App() {
           role={session.role}
           regieFocus={regieFocus}
           mixerState={mixerState}
+          instructorNames={instructorNames}
           onAudioUpdate={sendAudioUpdate}
         />
       </div>
@@ -69,6 +80,7 @@ export default function App() {
           mode={session.mode}
           role={session.role}
           mixerState={mixerState}
+          instructorNames={instructorNames}
           onAudioUpdate={sendAudioUpdate}
         />
       </div>

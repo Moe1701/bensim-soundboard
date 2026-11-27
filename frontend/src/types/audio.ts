@@ -1,5 +1,8 @@
-// Die drei festen Instruktor-Rollen
+// Die drei festen Trainer-Rollen
 export type InstructorRole = 'instructor-1' | 'instructor-2' | 'instructor-3';
+
+// Zentrale Namens-Zuordnung (Default: Trainer 1–3)
+export type InstructorNames = Record<InstructorRole, string>;
 
 // Was am WebSocket als Client-Rolle registriert wird
 export type ClientRole = InstructorRole | 'regie';
@@ -36,6 +39,7 @@ export interface InstructorMixState {
 
 export interface MixerState {
   instructors: Record<InstructorRole, InstructorMixState>;
+  instructorNames: InstructorNames;
   roomMasters: Record<string, MasterMixState>;
   latchRoute: TalkbackRoute | null;
 }

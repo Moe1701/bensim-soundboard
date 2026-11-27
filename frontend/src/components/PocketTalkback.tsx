@@ -1,17 +1,19 @@
 import { useState, useCallback, useEffect } from 'react';
-import type { InstructorRole, TalkbackRoute } from '../types/audio';
+import type { InstructorNames, InstructorRole, TalkbackRoute } from '../types/audio';
+import { DEFAULT_INSTRUCTOR_NAMES } from '../utils/constants';
 
 interface PocketTalkbackProps {
   role: InstructorRole;
+  instructorNames: InstructorNames;
   isConnected: boolean;
   onAudioUpdate: (update: any) => void;
   onExit: () => void;
 }
 
-const ROLE_META: Record<InstructorRole, { label: string; badgeClass: string }> = {
-  'instructor-1': { label: 'Instruktor 1 (I1)', badgeClass: 'bg-blue-100 text-blue-800 border-blue-200' },
-  'instructor-2': { label: 'Instruktor 2 (I2)', badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
-  'instructor-3': { label: 'Instruktor 3 (I3)', badgeClass: 'bg-amber-100 text-amber-800 border-amber-200' },
+const ROLE_BADGE_CLASS: Record<InstructorRole, string> = {
+  'instructor-1': 'bg-blue-100 text-blue-800 border-blue-200',
+  'instructor-2': 'bg-emerald-100 text-emerald-800 border-emerald-200',
+  'instructor-3': 'bg-amber-100 text-amber-800 border-amber-200',
 };
 
 const POCKET_BUTTONS: {
@@ -48,14 +50,14 @@ const POCKET_BUTTONS: {
 
 export function PocketTalkback({
   role,
+  instructorNames,
   isConnected,
   onAudioUpdate,
   onExit,
 }: PocketTalkbackProps) {
   const [activeRoutes, setActiveRoutes] = useState<Record<string, boolean>>({});
-  const meta = ROLE_META[role];
+  const displayName = instructorNames[role] || DEFAULT_INSTRUCTOR_NAMES[role];
 
-  // Display wach halten, sofern vom Browser unterstützt (Screen Wake Lock API)
   useEffect(() => {
     let wakeLock: any = null;
     const requestWakeLock = async () => {
@@ -100,12 +102,11 @@ export function PocketTalkback({
 
   return (
     <div className="h-[100dvh] w-screen bg-slate-50 p-2.5 flex flex-col gap-2.5 select-none overflow-hidden">
-      {/* Minimale Kopfzeile */}
       <header className="flex items-center justify-between bg-white px-3 py-2 rounded-xl border border-slate-200 shadow-sm shrink-0">
         <div className="flex items-center gap-2">
           <div className={`w-2.5 h-2.5 rounded-full ${isConnected ? 'bg-emerald-500' : 'bg-red-500'}`} />
-          <span className={`text-xs font-black px-2.5 py-1 rounded-lg border ${meta.badgeClass}`}>
-            {meta.label}
+          <span className={`text-xs font-black px-2.5 py-1 rounded-lg border ${ROLE_BADGE_CLASS[role]}`}>
+            {displayName}
           </span>
         </div>
         <button
@@ -116,7 +117,6 @@ export function PocketTalkback({
         </button>
       </header>
 
-      {/* 4 bildschirmfüllende PTT-Tasten (reines Gedrückthalten, nur eigenes Mikrofon) */}
       <main className="flex-1 grid grid-cols-1 gap-2.5 min-h-0">
         {POCKET_BUTTONS.map((btn) => {
           const isActive = Boolean(activeRoutes[btn.id]);

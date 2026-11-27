@@ -4,8 +4,9 @@ const WebSocket = require('ws');
 const path = require('path');
 const os = require('os');
 const qrcode = require('qrcode-terminal');
-const { setupWebSocket } = require('./src/websocket/socketHandler');
+const { setupWebSocket, broadcastState } = require('./src/websocket/socketHandler');
 const { initOscClient } = require('./src/osc/x32Client');
+const mixerState = require('./src/state/mixerState');
 
 const PORT = 8080;
 
@@ -44,11 +45,35 @@ console.log('🎙️ BenSim Soundboard Backend startet');
 console.log('====================================');
 
 const app = express();
-const server = http.createServer(app);
+app.use(express.json());
 
-// Dynamische IP-Abfrage für den QR-Code im Frontend
+const server = http.createServer(app);
+const oscClient = initOscClient();
+const wss = new WebSocket.Server({ server });
+
+// Dynamische IP- & Namens-Abfrage für den Startbildschirm
 app.get('/api/config', (req, res) => {
-  res.json({ ip: getLocalIp(), port: PORT });
+  res.json({
+    ip: getLocalIp(),
+    port: PORT,
+    instructorNames: mixerState.getFullState().instructorNames,
+  });
+});
+
+// Namen direkt vom Startbildschirm aus speichern und an alle verbundenen Clients verteilen
+app.post('/api/names', (req, res) => {
+  const { role, name, names } = req.body || {};
+
+  if (names && typeof names === 'object') {
+    for (const [r, n] of Object.entries(names)) {
+      mixerState.updateInstructorName(r, n);
+    }
+  } else if (role) {
+    mixerState.updateInstructorName(role, name);
+  }
+
+  broadcastState(wss);
+  res.json({ instructorNames: mixerState.getFullState().instructorNames });
 });
 
 const frontendPath = path.join(__dirname, '../frontend/dist');
@@ -57,9 +82,6 @@ app.use(express.static(frontendPath));
 app.use((req, res) => {
   res.sendFile(path.join(frontendPath, 'index.html'));
 });
-
-const oscClient = initOscClient();
-const wss = new WebSocket.Server({ server });
 
 wss.on('connection', (ws) => {
   console.log('Neu: Tablet (oder Host) hat sich verbunden.');

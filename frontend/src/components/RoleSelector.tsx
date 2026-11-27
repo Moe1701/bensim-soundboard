@@ -1,34 +1,58 @@
 import { useState, useEffect } from 'react';
-import type { ClientSession, InstructorRole } from '../types/audio';
+import type { ClientSession, InstructorNames, InstructorRole } from '../types/audio';
+import { DEFAULT_INSTRUCTOR_NAMES } from '../utils/constants';
 import QRCode from 'react-qr-code';
 
 interface RoleSelectorProps {
   onSelectSession: (session: ClientSession) => void;
 }
 
-const INSTRUCTOR_OPTIONS: { id: InstructorRole; label: string; badge: string; accent: string }[] = [
-  { id: 'instructor-1', label: 'Instruktor 1', badge: 'I1', accent: 'bg-blue-100 text-blue-700 border-blue-200' },
-  { id: 'instructor-2', label: 'Instruktor 2', badge: 'I2', accent: 'bg-emerald-100 text-emerald-700 border-emerald-200' },
-  { id: 'instructor-3', label: 'Instruktor 3', badge: 'I3', accent: 'bg-amber-100 text-amber-700 border-amber-200' },
+const TRAINER_OPTIONS: { id: InstructorRole; badge: string; accent: string }[] = [
+  { id: 'instructor-1', badge: 'T1', accent: 'bg-blue-100 text-blue-700 border-blue-200' },
+  { id: 'instructor-2', badge: 'T2', accent: 'bg-emerald-100 text-emerald-700 border-emerald-200' },
+  { id: 'instructor-3', badge: 'T3', accent: 'bg-amber-100 text-amber-700 border-amber-200' },
 ];
 
 export function RoleSelector({ onSelectSession }: RoleSelectorProps) {
   const [serverUrl, setServerUrl] = useState<string>('');
+  const [names, setNames] = useState<InstructorNames>({ ...DEFAULT_INSTRUCTOR_NAMES });
   const [devMode, setDevMode] = useState(false);
 
   useEffect(() => {
     fetch('/api/config')
       .then((res) => res.json())
-      .then((data) => setServerUrl(`http://${data.ip}:${data.port}`))
-      .catch((err) => console.error('Konnte Host-IP nicht laden', err));
+      .then((data) => {
+        setServerUrl(`http://${data.ip}:${data.port}`);
+        if (data.instructorNames) {
+          setNames(data.instructorNames);
+        }
+      })
+      .catch((err) => console.error('Konnte Host-Konfiguration nicht laden', err));
   }, []);
+
+  const saveName = (role: InstructorRole, value: string) => {
+    fetch('/api/names', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ role, name: value }),
+    })
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.instructorNames) {
+          setNames(data.instructorNames);
+        }
+      })
+      .catch((err) => console.error('Konnte Namen nicht speichern', err));
+  };
 
   return (
     <div className="flex items-center justify-center min-h-screen bg-slate-50 p-3 md:p-6">
       <div className="max-w-5xl w-full bg-white rounded-2xl shadow-xl overflow-hidden flex flex-col md:flex-row border border-slate-200">
-        {/* LINKS: Betriebsart & Rollenwahl */}
+        {/* LINKS: Betriebsart, Namen & Rollenwahl */}
         <div className="flex-1 p-6 md:p-10 flex flex-col justify-center bg-white">
-          <h1 className="text-3xl font-black text-slate-800 mb-1 tracking-tight">BenSim Soundboard</h1>
+          <h1 className="text-3xl font-black text-slate-800 mb-1 tracking-tight">
+            BenSim Soundboard
+          </h1>
           <p className="text-sm text-slate-500 mb-6">
             Wähle den Regie-Modus für den zentralen Laptop oder deine persönliche Rolle für Tablet / Handy.
           </p>
@@ -46,7 +70,7 @@ export function RoleSelector({ onSelectSession }: RoleSelectorProps) {
                 </span>
               </div>
               <div className="text-xs text-indigo-700/80 mt-0.5 font-medium">
-                Sync-First In-Ear (I1–I3), 3 Master-Regler, Einzel-PTT &amp; Offen-Modus
+                Sync-First In-Ear, 3 Master-Regler, Einzel-PTT &amp; Offen-Modus
               </div>
             </div>
             <span className="text-indigo-500 font-bold text-xl group-hover:translate-x-1 transition-transform">
@@ -54,34 +78,52 @@ export function RoleSelector({ onSelectSession }: RoleSelectorProps) {
             </span>
           </button>
 
-          {/* Einzel-Rollen für Tablet & Handy */}
-          <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2">
-            Einzelgeräte (iPad / Smartphone)
+          {/* Einzel-Rollen + zentrale Namens-Eingabe */}
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+              Team-Namen &amp; Einzelgeräte (iPad / Smartphone)
+            </span>
+            <span className="text-[10px] text-slate-400 font-medium">
+              Namen gelten für alle Geräte
+            </span>
           </div>
 
           <div className="flex flex-col gap-2.5">
-            {INSTRUCTOR_OPTIONS.map((opt) => (
+            {TRAINER_OPTIONS.map((opt) => (
               <div
                 key={opt.id}
-                className="flex items-center justify-between gap-2 p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
+                className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
               >
-                <div className="flex items-center gap-2.5 pl-1">
-                  <span className={`text-xs font-black px-2 py-1 rounded-md border ${opt.accent}`}>
+                <div className="flex items-center gap-2 flex-1 min-w-[160px]">
+                  <span className={`text-xs font-black px-2 py-1 rounded-md border shrink-0 ${opt.accent}`}>
                     {opt.badge}
                   </span>
-                  <span className="font-bold text-slate-700 text-base">{opt.label}</span>
+                  <input
+                    type="text"
+                    value={names[opt.id] ?? ''}
+                    maxLength={14}
+                    onChange={(e) => setNames((prev) => ({ ...prev, [opt.id]: e.target.value }))}
+                    onBlur={(e) => saveName(opt.id, e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.currentTarget.blur();
+                      }
+                    }}
+                    placeholder={DEFAULT_INSTRUCTOR_NAMES[opt.id]}
+                    className="w-full bg-white border border-slate-200 focus:border-indigo-400 focus:ring-1 focus:ring-indigo-400 rounded-lg px-2.5 py-1.5 font-bold text-slate-800 text-sm outline-none"
+                  />
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 shrink-0">
                   <button
                     onClick={() => onSelectSession({ role: opt.id, mode: 'tablet' })}
-                    className="px-3.5 py-2 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 font-bold text-xs rounded-lg transition-colors"
+                    className="px-3 py-2 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 font-bold text-xs rounded-lg transition-colors"
                   >
                     Tablet (Voll)
                   </button>
                   <button
                     onClick={() => onSelectSession({ role: opt.id, mode: 'pocket-ptt' })}
-                    className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs rounded-lg transition-colors"
+                    className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs rounded-lg transition-colors"
                   >
                     🎙️ Nur PTT (Handy)
                   </button>

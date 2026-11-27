@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import type { ClientRole, MixerState } from '../types/audio';
+import type { ClientRole, InstructorRole, MixerState } from '../types/audio';
 
 export function useOscConnection(role: ClientRole | null) {
   const [isConnected, setIsConnected] = useState(false);
@@ -54,6 +54,14 @@ export function useOscConnection(role: ClientRole | null) {
     }
   }, []);
 
+  const updateInstructorName = useCallback((targetRole: InstructorRole, name: string) => {
+    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      wsRef.current.send(
+        JSON.stringify({ type: 'UPDATE_INSTRUCTOR_NAME', role: targetRole, name })
+      );
+    }
+  }, []);
+
   const claimVideoMaster = useCallback(
     (explicitRole?: string) => {
       const targetRole = explicitRole || role;
@@ -69,6 +77,7 @@ export function useOscConnection(role: ClientRole | null) {
     mixerState,
     videoMaster,
     sendAudioUpdate,
+    updateInstructorName,
     claimVideoMaster,
   };
 }

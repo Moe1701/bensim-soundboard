@@ -63,12 +63,20 @@ function setupWebSocket(ws, oscClient, wss) {
       if (data.type === 'REGISTER_ROLE') {
         connectedClients.set(ws, data.role);
         console.log(`✅ Registriert: ${data.role}. Aktive Clients: ${connectedClients.size}`);
-        // Sofort aktuellen Gesamtzustand an den neuen Client senden
         ws.send(JSON.stringify({
           type: 'STATE_SYNC',
           state: mixerState.getFullState(),
           videoMaster: currentVideoMaster,
         }));
+        return;
+      }
+
+      if (data.type === 'UPDATE_INSTRUCTOR_NAME') {
+        const updated = mixerState.updateInstructorName(data.role, data.name);
+        if (updated) {
+          console.log(`🏷️ Name aktualisiert [${data.role}]: ${updated[data.role]}`);
+          broadcastState(wss);
+        }
         return;
       }
 
@@ -91,7 +99,6 @@ function setupWebSocket(ws, oscClient, wss) {
         if (!clientRole) return;
 
         const { target, id, property, value, route, active, targetRole } = data.payload;
-        // Im Regie-Modus kann targetRole ('all' | 'instructor-1'..'instructor-3') explizit mitgegeben werden
         const effectiveRole = targetRole || clientRole;
 
         // -- ZONE A (MASTER): Gesamtlautstärke des In-Ear Busses --
@@ -184,12 +191,11 @@ function setupWebSocket(ws, oscClient, wss) {
           return;
         }
 
-        // -- ZONE C (OFFEN-MODUS / LATCH): ALLE MICS I1-I3 EXKLUSIV AUF EIN ZIEL --
+        // -- ZONE C (OFFEN-MODUS / LATCH): ALLE MICS EXKLUSIV AUF EIN ZIEL --
         if (target === 'talkback_latch') {
           const result = mixerState.toggleLatchRoute(route);
           if (!result) return;
 
-          // Vorheriges Ziel für alle 3 Instruktor-Mikrofone schließen
           if (result.previousRoute) {
             const prevBus = TALKBACK_DESTINATIONS[result.previousRoute];
             if (prevBus) {
@@ -200,7 +206,6 @@ function setupWebSocket(ws, oscClient, wss) {
             }
           }
 
-          // Neues Ziel für alle 3 Instruktor-Mikrofone öffnen
           if (result.activeRoute) {
             const nextBus = TALKBACK_DESTINATIONS[result.activeRoute];
             if (nextBus) {
@@ -231,4 +236,4 @@ function setupWebSocket(ws, oscClient, wss) {
   });
 }
 
-module.exports = { setupWebSocket };
+module.exports = { setupWebSocket, broadcastState };

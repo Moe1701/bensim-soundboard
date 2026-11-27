@@ -55,16 +55,16 @@ frontend/
       vite.svg
     components/
       Header.tsx
+      InEarMasterColumn.tsx
       MonitoringBoard.tsx
-      MonitoringChannel.tsx
       PocketTalkback.tsx
       RoleSelector.tsx
       RoomControl.tsx
-      TalkbackButton.tsx
-      TalkbackMatrix.tsx
+      RoomMasterPanel.tsx
+      TalkbackPanel.tsx
+      TeamNamePopover.tsx
       VerticalFader.tsx
     hooks/
-      useAudioState.ts
       useOscConnection.ts
     types/
       audio.ts
@@ -83,23 +83,617 @@ repomix.config.json
 
 # Files
 
+## File: frontend/src/components/InEarMasterColumn.tsx
+```typescript
+import type { InstructorNames, InstructorRole, MixerState } from '../types/audio';
+import { DEFAULT_INSTRUCTOR_NAMES, getShortTrainerName } from '../utils/constants';
+import { VerticalFader, type FaderAccent } from './VerticalFader';
+
+interface InEarMasterColumnProps {
+  showTripleMaster: boolean;
+  displayInstructor: InstructorRole;
+  mixerState: MixerState | null;
+  instructorNames: InstructorNames;
+  onMasterVolume: (role: InstructorRole, value: number) => void;
+  onMasterMute: (role: InstructorRole, currentMuted: boolean) => void;
+}
+
+const MASTER_ROLES: { id: InstructorRole; accent: FaderAccent; badge: string }[] = [
+  { id: 'instructor-1', accent: 'blue', badge: 'text-blue-700' },
+  { id: 'instructor-2', accent: 'emerald', badge: 'text-emerald-700' },
+  { id: 'instructor-3', accent: 'amber', badge: 'text-amber-700' },
+];
+
+export function InEarMasterColumn({
+  showTripleMaster,
+  displayInstructor,
+  mixerState,
+  instructorNames,
+  onMasterVolume,
+  onMasterMute,
+}: InEarMasterColumnProps) {
+  if (showTripleMaster) {
+    return (
+      <div className="flex flex-col bg-slate-50 border border-slate-300 rounded-lg p-1.5 h-full min-h-0 ml-0.5">
+        <div className="text-center mb-1 shrink-0">
+          <div className="text-xs font-black text-slate-900 tracking-tight leading-tight">
+            MASTER
+          </div>
+          <div className="text-[10px] font-bold text-slate-500 uppercase leading-tight">
+            Ohr T1–T3
+          </div>
+        </div>
+
+        <div className="grid grid-cols-3 gap-0.5 flex-1 min-h-0">
+          {MASTER_ROLES.map((m) => {
+            const mState = mixerState?.instructors[m.id]?.master || {
+              volume: 75,
+              mute: false,
+            };
+            const shortLabel = getShortTrainerName(m.id, instructorNames);
+            const fullLabel = instructorNames[m.id] || DEFAULT_INSTRUCTOR_NAMES[m.id];
+
+            return (
+              <div key={m.id} className="flex flex-col items-center h-full min-h-0">
+                <div
+                  title={fullLabel}
+                  className={`text-[10px] font-black leading-none mb-0.5 w-full text-center truncate ${m.badge}`}
+                >
+                  {shortLabel}
+                </div>
+                <div className="flex-1 w-full min-h-0">
+                  <VerticalFader
+                    value={mState.volume}
+                    onChange={(val) => onMasterVolume(m.id, val)}
+                    isMuted={mState.mute}
+                    accentColor={m.accent}
+                    compact
+                    showValue={false}
+                    ariaLabel={`Master ${fullLabel}`}
+                  />
+                </div>
+                <button
+                  onClick={() => onMasterMute(m.id, mState.mute)}
+                  title={`Mute ${fullLabel}`}
+                  className={`w-full text-[11px] font-black py-1 rounded border mt-1 transition-colors ${
+                    mState.mute
+                      ? 'bg-red-600 text-white border-red-700'
+                      : 'bg-white text-slate-800 border-slate-300 hover:bg-slate-100 shadow-sm'
+                  }`}
+                >
+                  M
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
+  const activeMaster = mixerState?.instructors[displayInstructor]?.master || {
+    volume: 75,
+    mute: false,
+  };
+  const displayTrainerName =
+    instructorNames[displayInstructor] || DEFAULT_INSTRUCTOR_NAMES[displayInstructor];
+
+  return (
+    <div className="flex flex-col items-center bg-slate-50 border border-slate-300 rounded-lg p-1.5 h-full min-h-0 ml-0.5">
+      <div className="w-full text-center mb-1 shrink-0">
+        <div className="text-sm font-black text-slate-900 tracking-tight leading-tight">
+          MASTER
+        </div>
+        <div className="w-full text-[11px] text-center mt-0.5 py-0.5 font-bold text-slate-600 leading-tight truncate">
+          {displayTrainerName}
+        </div>
+      </div>
+
+      <div className="flex-1 w-full min-h-0">
+        <VerticalFader
+          value={activeMaster.volume}
+          onChange={(val) => onMasterVolume(displayInstructor, val)}
+          isMuted={activeMaster.mute}
+          accentColor="slate"
+          ariaLabel={`In-Ear Master ${displayTrainerName}`}
+        />
+      </div>
+
+      <div className="w-full shrink-0 mt-1.5">
+        <button
+          onClick={() => onMasterMute(displayInstructor, activeMaster.mute)}
+          className={`w-full text-xs font-black py-1.5 rounded-md border transition-colors ${
+            activeMaster.mute
+              ? 'bg-red-600 text-white border-red-700 shadow-inner'
+              : 'bg-slate-800 border-slate-900 text-white hover:bg-slate-700'
+          }`}
+        >
+          MUTE
+        </button>
+      </div>
+    </div>
+  );
+}
+```
+
+## File: frontend/src/components/RoomMasterPanel.tsx
+```typescript
+import type { MixerState } from '../types/audio';
+import { VerticalFader } from './VerticalFader';
+
+interface RoomMasterPanelProps {
+  mixerState: MixerState | null;
+  labels: Record<string, string>;
+  onLabelChange: (id: string, text: string) => void;
+  onAudioUpdate: (update: any) => void;
+}
+
+const MASTER_OUTPUTS = [
+  { id: 'out_vog', defaultLabel: 'Voice of God' },
+  { id: 'out_pat1', defaultLabel: 'Patient 1' },
+  { id: 'out_pat2', defaultLabel: 'Patient 2' },
+  { id: 'out_sound', defaultLabel: 'Soundboard' },
+];
+
+export function RoomMasterPanel({
+  mixerState,
+  labels,
+  onLabelChange,
+  onAudioUpdate,
+}: RoomMasterPanelProps) {
+  const handleVolumeChange = (id: string, value: number) => {
+    onAudioUpdate({ payload: { target: 'master', id, property: 'volume', value } });
+  };
+
+  const toggleMute = (id: string, currentMuted: boolean) => {
+    onAudioUpdate({ payload: { target: 'master', id, property: 'mute', value: !currentMuted } });
+  };
+
+  return (
+    <div className="bg-white rounded-lg shadow-sm border border-slate-200 p-2 w-[38%] flex flex-col min-h-0">
+      <h2 className="text-xs font-extrabold text-slate-700 tracking-wide uppercase mb-1.5 shrink-0 leading-none">
+        <span className="text-emerald-600 mr-1.5">■</span>Zone B: Raum-Ausgabe
+      </h2>
+
+      <div className="grid grid-cols-4 gap-1.5 flex-1 min-h-0">
+        {MASTER_OUTPUTS.map((out) => {
+          const mState = mixerState?.roomMasters[out.id] || { volume: 0, mute: false };
+
+          return (
+            <div
+              key={out.id}
+              className="flex flex-col items-center bg-white border border-slate-200 rounded-lg p-1.5 h-full min-h-0"
+            >
+              <div className="w-full text-center mb-1 shrink-0">
+                <div className="text-xs font-black text-slate-900 uppercase tracking-tight leading-tight truncate">
+                  {out.defaultLabel}
+                </div>
+                <input
+                  type="text"
+                  value={labels[out.id] || ''}
+                  onChange={(e) => onLabelChange(out.id, e.target.value)}
+                  placeholder="Ziel?"
+                  className="w-full text-[11px] text-center bg-transparent border-b border-slate-200 mt-0.5 px-1 py-0.5 focus:outline-none focus:border-emerald-500 focus:bg-slate-50 placeholder:text-slate-400 font-bold text-slate-900 transition-colors"
+                />
+              </div>
+
+              <div className="flex-1 w-full min-h-0">
+                <VerticalFader
+                  value={mState.volume}
+                  onChange={(val) => handleVolumeChange(out.id, val)}
+                  isMuted={mState.mute}
+                  accentColor="slate"
+                  ariaLabel={`${out.defaultLabel} Lautstärke`}
+                />
+              </div>
+
+              <button
+                onClick={() => toggleMute(out.id, mState.mute)}
+                className={`w-full text-xs font-black py-1.5 rounded-md border transition-colors shrink-0 mt-1.5 ${
+                  mState.mute
+                    ? 'bg-red-600 text-white border-red-700 shadow-inner'
+                    : 'bg-white border-slate-300 text-slate-800 hover:bg-slate-100 shadow-sm'
+                }`}
+              >
+                MUTE
+              </button>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+```
+
+## File: frontend/src/components/TalkbackPanel.tsx
+```typescript
+import { useState, useCallback } from 'react';
+import type {
+  AppMode,
+  ClientRole,
+  InstructorNames,
+  InstructorRole,
+  MixerState,
+  TalkbackRoute,
+} from '../types/audio';
+import { DEFAULT_INSTRUCTOR_NAMES } from '../utils/constants';
+
+interface TalkbackPanelProps {
+  mode: AppMode;
+  role: ClientRole;
+  mixerState: MixerState | null;
+  instructorNames: InstructorNames;
+  labels: Record<string, string>;
+  onAudioUpdate: (update: any) => void;
+}
+
+const TALKBACK_TILES: {
+  id: TalkbackRoute;
+  targetLabelId?: string;
+  defaultLabel: string;
+}[] = [
+  { id: 'vog', targetLabelId: 'out_vog', defaultLabel: 'Voice of God' },
+  { id: 'pat1', targetLabelId: 'out_pat1', defaultLabel: 'Patient 1' },
+  { id: 'pat2', targetLabelId: 'out_pat2', defaultLabel: 'Patient 2' },
+  { id: 'room', defaultLabel: 'Raum-Intercom' },
+];
+
+const REGIE_MIC_BUTTONS: {
+  role: InstructorRole;
+  dot: string;
+  active: string;
+}[] = [
+  {
+    role: 'instructor-1',
+    dot: 'bg-blue-600',
+    active: 'bg-blue-600 border-blue-700 text-white shadow-inner scale-[0.98]',
+  },
+  {
+    role: 'instructor-2',
+    dot: 'bg-emerald-600',
+    active: 'bg-emerald-600 border-emerald-700 text-white shadow-inner scale-[0.98]',
+  },
+  {
+    role: 'instructor-3',
+    dot: 'bg-amber-500',
+    active: 'bg-amber-500 border-amber-600 text-white shadow-inner scale-[0.98]',
+  },
+];
+
+export function TalkbackPanel({
+  mode,
+  role,
+  mixerState,
+  instructorNames,
+  labels,
+  onAudioUpdate,
+}: TalkbackPanelProps) {
+  const [activePttKeys, setActivePttKeys] = useState<Record<string, boolean>>({});
+  const [talkbackMode, setTalkbackMode] = useState<'ptt' | 'latch'>('ptt');
+
+  const handlePttStart = useCallback(
+    (routeId: TalkbackRoute, targetRole: InstructorRole) => {
+      const key = `${routeId}:${targetRole}`;
+      setActivePttKeys((prev) => ({ ...prev, [key]: true }));
+      onAudioUpdate({
+        payload: { target: 'talkback', targetRole, route: routeId, active: true },
+      });
+    },
+    [onAudioUpdate]
+  );
+
+  const handlePttStop = useCallback(
+    (routeId: TalkbackRoute, targetRole: InstructorRole) => {
+      const key = `${routeId}:${targetRole}`;
+      setActivePttKeys((prev) => {
+        if (!prev[key]) return prev;
+        onAudioUpdate({
+          payload: { target: 'talkback', targetRole, route: routeId, active: false },
+        });
+        return { ...prev, [key]: false };
+      });
+    },
+    [onAudioUpdate]
+  );
+
+  const handleLatchToggle = (routeId: TalkbackRoute | null) => {
+    onAudioUpdate({ payload: { target: 'talkback_latch', route: routeId } });
+  };
+
+  const activeLatchRoute = mixerState?.latchRoute ?? null;
+
+  return (
+    <div className="bg-white rounded-lg shadow-sm border border-slate-200 p-2 w-[62%] flex flex-col min-h-0">
+      <div className="flex items-center justify-between mb-1.5 shrink-0 gap-2">
+        <h2 className="text-xs font-extrabold text-slate-700 tracking-wide uppercase leading-none flex items-center gap-1.5">
+          <span>🎙️</span> Zone C: Talkback
+        </h2>
+
+        {mode === 'regie' && (
+          <div className="flex items-center gap-1.5">
+            {activeLatchRoute && (
+              <button
+                onClick={() => handleLatchToggle(null)}
+                className="px-2.5 py-0.5 rounded bg-red-600 hover:bg-red-700 text-white text-[11px] font-black uppercase tracking-wider animate-pulse"
+              >
+                ✕ Alle Mics zu
+              </button>
+            )}
+            <div className="flex items-center bg-slate-100 p-0.5 rounded-md border border-slate-200">
+              <button
+                onClick={() => setTalkbackMode('ptt')}
+                className={`px-2.5 py-0.5 rounded text-[11px] font-black transition-colors ${
+                  talkbackMode === 'ptt'
+                    ? 'bg-slate-800 text-white shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Einzel-PTT
+              </button>
+              <button
+                onClick={() => setTalkbackMode('latch')}
+                className={`px-2.5 py-0.5 rounded text-[11px] font-black transition-colors ${
+                  talkbackMode === 'latch'
+                    ? 'bg-red-600 text-white shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Offen (Alle Mics)
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {mode === 'regie' ? (
+        talkbackMode === 'ptt' ? (
+          <div className="grid grid-cols-2 gap-2 flex-1 min-h-0">
+            {TALKBACK_TILES.map((tile) => {
+              const title =
+                (tile.targetLabelId && labels[tile.targetLabelId]) || tile.defaultLabel;
+              return (
+                <div
+                  key={tile.id}
+                  className="rounded-xl border border-slate-200 bg-white p-2 flex flex-col justify-between gap-2 min-h-0"
+                >
+                  <div className="text-sm font-black text-slate-900 tracking-tight leading-none text-center truncate">
+                    {title}
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5 flex-1 min-h-0">
+                    {REGIE_MIC_BUTTONS.map((mic) => {
+                      const isActive = Boolean(activePttKeys[`${tile.id}:${mic.role}`]);
+                      const btnLabel =
+                        instructorNames[mic.role] || DEFAULT_INSTRUCTOR_NAMES[mic.role];
+
+                      return (
+                        <button
+                          key={mic.role}
+                          onPointerDown={(e) => {
+                            e.currentTarget.setPointerCapture(e.pointerId);
+                            handlePttStart(tile.id, mic.role);
+                          }}
+                          onPointerUp={() => handlePttStop(tile.id, mic.role)}
+                          onPointerCancel={() => handlePttStop(tile.id, mic.role)}
+                          className={`rounded-lg border font-black text-sm px-1.5 transition-all duration-75 select-none touch-none flex items-center justify-center gap-1.5 ${
+                            isActive
+                              ? mic.active
+                              : 'bg-slate-50/70 border-slate-300 text-slate-800 hover:bg-slate-100 hover:border-slate-400 shadow-sm'
+                          }`}
+                        >
+                          <span
+                            className={`w-2 h-2 rounded-full shrink-0 ${
+                              isActive ? 'bg-white' : mic.dot
+                            }`}
+                          />
+                          <span className="truncate">{btnLabel}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 gap-2 flex-1 min-h-0">
+            {TALKBACK_TILES.map((tile) => {
+              const title =
+                (tile.targetLabelId && labels[tile.targetLabelId]) || tile.defaultLabel;
+              const isOpen = activeLatchRoute === tile.id;
+
+              return (
+                <button
+                  key={tile.id}
+                  onClick={() => handleLatchToggle(tile.id)}
+                  className={`rounded-xl border-2 flex flex-col items-center justify-center transition-all select-none px-2 ${
+                    isOpen
+                      ? 'bg-red-600 border-red-700 text-white shadow-inner ring-2 ring-red-300'
+                      : 'bg-white border-slate-300 text-slate-900 hover:bg-slate-50 hover:border-slate-400 shadow-sm'
+                  }`}
+                >
+                  <div className="text-lg font-black tracking-tight">{title}</div>
+                  <div
+                    className={`text-[11px] mt-1 font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full ${
+                      isOpen ? 'bg-black/20 text-white' : 'text-slate-500'
+                    }`}
+                  >
+                    {isOpen ? '● Alle Mics offen' : 'Klicken zum Öffnen'}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )
+      ) : (
+        <div className="grid grid-cols-2 gap-2 flex-1 min-h-0">
+          {TALKBACK_TILES.map((tile) => {
+            const myRole = role as InstructorRole;
+            const isActive = Boolean(activePttKeys[`${tile.id}:${myRole}`]);
+            const title =
+              (tile.targetLabelId && labels[tile.targetLabelId]) || tile.defaultLabel;
+
+            return (
+              <button
+                key={tile.id}
+                onPointerDown={(e) => {
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  handlePttStart(tile.id, myRole);
+                }}
+                onPointerUp={() => handlePttStop(tile.id, myRole)}
+                onPointerCancel={() => handlePttStop(tile.id, myRole)}
+                className={`flex flex-col items-center justify-center rounded-xl border-2 transition-all duration-75 select-none touch-none px-2 ${
+                  isActive
+                    ? 'bg-indigo-600 border-indigo-700 text-white shadow-inner scale-[0.98]'
+                    : 'bg-white border-slate-300 text-slate-900 hover:bg-slate-50 hover:border-slate-400 shadow-sm'
+                }`}
+              >
+                <div className="text-lg md:text-xl font-black tracking-tight">{title}</div>
+                {isActive && (
+                  <div className="text-[11px] mt-1 font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-black/20 text-white">
+                    ● Auf Sendung
+                  </div>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+```
+
+## File: frontend/src/components/TeamNamePopover.tsx
+```typescript
+import { useState, useEffect, useRef } from 'react';
+import type { InstructorNames, InstructorRole } from '../types/audio';
+import { DEFAULT_INSTRUCTOR_NAMES } from '../utils/constants';
+
+interface TeamNamePopoverProps {
+  instructorNames: InstructorNames;
+  onUpdateInstructorName: (role: InstructorRole, name: string) => void;
+}
+
+const TEAM_SLOTS: { id: InstructorRole; badge: string; badgeClass: string }[] = [
+  { id: 'instructor-1', badge: 'T1', badgeClass: 'bg-blue-100 text-blue-700 border-blue-200' },
+  { id: 'instructor-2', badge: 'T2', badgeClass: 'bg-emerald-100 text-emerald-700 border-emerald-200' },
+  { id: 'instructor-3', badge: 'T3', badgeClass: 'bg-amber-100 text-amber-700 border-amber-200' },
+];
+
+export function TeamNamePopover({
+  instructorNames,
+  onUpdateInstructorName,
+}: TeamNamePopoverProps) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [draftNames, setDraftNames] = useState<InstructorNames>(instructorNames);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setDraftNames(instructorNames);
+  }, [instructorNames]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (popoverRef.current && !popoverRef.current.contains(e.target as Node)) {
+        setIsOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [isOpen]);
+
+  return (
+    <div className="relative" ref={popoverRef}>
+      <button
+        onClick={() => setIsOpen((prev) => !prev)}
+        className={`px-2.5 py-1 rounded-md text-xs font-extrabold transition-colors border shadow-sm flex items-center gap-1 ${
+          isOpen
+            ? 'bg-indigo-600 text-white border-indigo-700'
+            : 'bg-white text-slate-800 hover:bg-slate-100 border-slate-300'
+        }`}
+        title="Trainer-Namen zentral für alle Geräte bearbeiten"
+      >
+        ✏️ Team
+      </button>
+
+      {isOpen && (
+        <div className="absolute right-0 mt-2 w-64 bg-white rounded-xl shadow-xl border border-slate-300 p-3 z-50">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-xs font-black text-slate-900 uppercase tracking-wide">
+              Team-Namen (alle Geräte)
+            </span>
+            <button
+              onClick={() => setIsOpen(false)}
+              className="text-slate-500 hover:text-slate-900 text-xs font-bold px-1"
+            >
+              ✕
+            </button>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            {TEAM_SLOTS.map((slot) => (
+              <div key={slot.id} className="flex items-center gap-2">
+                <span
+                  className={`text-[10px] font-black px-1.5 py-1 rounded border shrink-0 ${slot.badgeClass}`}
+                >
+                  {slot.badge}
+                </span>
+                <input
+                  type="text"
+                  maxLength={14}
+                  value={draftNames[slot.id] ?? ''}
+                  onChange={(e) =>
+                    setDraftNames((prev) => ({ ...prev, [slot.id]: e.target.value }))
+                  }
+                  onBlur={(e) => onUpdateInstructorName(slot.id, e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      onUpdateInstructorName(slot.id, e.currentTarget.value);
+                      e.currentTarget.blur();
+                    }
+                  }}
+                  placeholder={DEFAULT_INSTRUCTOR_NAMES[slot.id]}
+                  className="w-full bg-slate-50 border border-slate-300 focus:bg-white focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 rounded-md px-2 py-1 text-xs font-bold text-slate-900 outline-none"
+                />
+              </div>
+            ))}
+          </div>
+
+          <div className="text-[10px] text-slate-500 mt-2">
+            Enter oder Klick außerhalb übernimmt sofort.
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+```
+
 ## File: backend/src/state/mixerState.js
 ```javascript
 // backend/src/state/mixerState.js
-// Zentraler In-Memory-State für Multi-Instruktor-Mixe (I1–I3), Zone B und den exklusiven Regie-Offen-Modus
+// Zentraler In-Memory-State für Multi-Instruktor-Mixe (Trainer 1–3), Zone B, Namen und Regie-Offen-Modus
 
 const INSTRUCTOR_ROLES = ['instructor-1', 'instructor-2', 'instructor-3'];
+const DEFAULT_INSTRUCTOR_NAMES = {
+  'instructor-1': 'Trainer 1',
+  'instructor-2': 'Trainer 2',
+  'instructor-3': 'Trainer 3',
+};
 const MONITORING_CHANNELS = [
   'tn1', 'tn2', 'tn3', 'tn4', 'tn5', 'tn6', 'tn7', 'tn8', 'raumL', 'raumR'
 ];
 const MASTER_OUTPUTS = ['out_vog', 'out_pat1', 'out_pat2', 'out_sound'];
 const VALID_LATCH_ROUTES = ['vog', 'pat1', 'pat2', 'room'];
+const DEFAULT_FADER_VOLUME = 75;
 
 function createDefaultInstructorState() {
   const channels = {};
   for (const ch of MONITORING_CHANNELS) {
     channels[ch] = {
-      volume: 0,
+      volume: DEFAULT_FADER_VOLUME,
       mute: false,
       solo: false,
     };
@@ -107,7 +701,7 @@ function createDefaultInstructorState() {
   return {
     channels,
     master: {
-      volume: 75,
+      volume: DEFAULT_FADER_VOLUME,
       mute: false,
     },
   };
@@ -117,7 +711,7 @@ function createDefaultRoomMasters() {
   const masters = {};
   for (const out of MASTER_OUTPUTS) {
     masters[out] = {
-      volume: 0,
+      volume: DEFAULT_FADER_VOLUME,
       mute: false,
     };
   }
@@ -130,8 +724,9 @@ const state = {
     'instructor-2': createDefaultInstructorState(),
     'instructor-3': createDefaultInstructorState(),
   },
+  instructorNames: { ...DEFAULT_INSTRUCTOR_NAMES },
   roomMasters: createDefaultRoomMasters(),
-  // Exklusives Ziel für den Regie-Offen-Modus (alle Mics I1–I3 offen auf einem Ziel) oder null
+  // Exklusives Ziel für den Regie-Offen-Modus (alle Mics offen auf einem Ziel) oder null
   latchRoute: null,
 };
 
@@ -149,9 +744,17 @@ function resolveTargetRoles(roleOrAll) {
 function getFullState() {
   return {
     instructors: state.instructors,
+    instructorNames: state.instructorNames,
     roomMasters: state.roomMasters,
     latchRoute: state.latchRoute,
   };
+}
+
+function updateInstructorName(role, rawName) {
+  if (!INSTRUCTOR_ROLES.includes(role)) return null;
+  const cleaned = String(rawName ?? '').trim().slice(0, 14);
+  state.instructorNames[role] = cleaned || DEFAULT_INSTRUCTOR_NAMES[role];
+  return state.instructorNames;
 }
 
 function updateChannel(roleOrAll, channelId, property, value) {
@@ -233,7 +836,9 @@ function toggleLatchRoute(route) {
 
 module.exports = {
   INSTRUCTOR_ROLES,
+  DEFAULT_INSTRUCTOR_NAMES,
   getFullState,
+  updateInstructorName,
   updateChannel,
   updateInEarMaster,
   updateRoomMaster,
@@ -241,22 +846,34 @@ module.exports = {
 };
 ```
 
+## File: frontend/src/assets/react.svg
+```xml
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" aria-hidden="true" role="img" class="iconify iconify--logos" width="35.93" height="32" preserveAspectRatio="xMidYMid meet" viewBox="0 0 256 228"><path fill="#00D8FF" d="M210.483 73.824a171.49 171.49 0 0 0-8.24-2.597c.465-1.9.893-3.777 1.273-5.621c6.238-30.281 2.16-54.676-11.769-62.708c-13.355-7.7-35.196.329-57.254 19.526a171.23 171.23 0 0 0-6.375 5.848a155.866 155.866 0 0 0-4.241-3.917C100.759 3.829 77.587-4.822 63.673 3.233C50.33 10.957 46.379 33.89 51.995 62.588a170.974 170.974 0 0 0 1.892 8.48c-3.28.932-6.445 1.924-9.474 2.98C17.309 83.498 0 98.307 0 113.668c0 15.865 18.582 31.778 46.812 41.427a145.52 145.52 0 0 0 6.921 2.165a167.467 167.467 0 0 0-2.01 9.138c-5.354 28.2-1.173 50.591 12.134 58.266c13.744 7.926 36.812-.22 59.273-19.855a145.567 145.567 0 0 0 5.342-4.923a168.064 168.064 0 0 0 6.92 6.314c21.758 18.722 43.246 26.282 56.54 18.586c13.731-7.949 18.194-32.003 12.4-61.268a145.016 145.016 0 0 0-1.535-6.842c1.62-.48 3.21-.974 4.76-1.488c29.348-9.723 48.443-25.443 48.443-41.52c0-15.417-17.868-30.326-45.517-39.844Zm-6.365 70.984c-1.4.463-2.836.91-4.3 1.345c-3.24-10.257-7.612-21.163-12.963-32.432c5.106-11 9.31-21.767 12.459-31.957c2.619.758 5.16 1.557 7.61 2.4c23.69 8.156 38.14 20.213 38.14 29.504c0 9.896-15.606 22.743-40.946 31.14Zm-10.514 20.834c2.562 12.94 2.927 24.64 1.23 33.787c-1.524 8.219-4.59 13.698-8.382 15.893c-8.067 4.67-25.32-1.4-43.927-17.412a156.726 156.726 0 0 1-6.437-5.87c7.214-7.889 14.423-17.06 21.459-27.246c12.376-1.098 24.068-2.894 34.671-5.345a134.17 134.17 0 0 1 1.386 6.193ZM87.276 214.515c-7.882 2.783-14.16 2.863-17.955.675c-8.075-4.657-11.432-22.636-6.853-46.752a156.923 156.923 0 0 1 1.869-8.499c10.486 2.32 22.093 3.988 34.498 4.994c7.084 9.967 14.501 19.128 21.976 27.15a134.668 134.668 0 0 1-4.877 4.492c-9.933 8.682-19.886 14.842-28.658 17.94ZM50.35 144.747c-12.483-4.267-22.792-9.812-29.858-15.863c-6.35-5.437-9.555-10.836-9.555-15.216c0-9.322 13.897-21.212 37.076-29.293c2.813-.98 5.757-1.905 8.812-2.773c3.204 10.42 7.406 21.315 12.477 32.332c-5.137 11.18-9.399 22.249-12.634 32.792a134.718 134.718 0 0 1-6.318-1.979Zm12.378-84.26c-4.811-24.587-1.616-43.134 6.425-47.789c8.564-4.958 27.502 2.111 47.463 19.835a144.318 144.318 0 0 1 3.841 3.545c-7.438 7.987-14.787 17.08-21.808 26.988c-12.04 1.116-23.565 2.908-34.161 5.309a160.342 160.342 0 0 1-1.76-7.887Zm110.427 27.268a347.8 347.8 0 0 0-7.785-12.803c8.168 1.033 15.994 2.404 23.343 4.08c-2.206 7.072-4.956 14.465-8.193 22.045a381.151 381.151 0 0 0-7.365-13.322Zm-45.032-43.861c5.044 5.465 10.096 11.566 15.065 18.186a322.04 322.04 0 0 0-30.257-.006c4.974-6.559 10.069-12.652 15.192-18.18ZM82.802 87.83a323.167 323.167 0 0 0-7.227 13.238c-3.184-7.553-5.909-14.98-8.134-22.152c7.304-1.634 15.093-2.97 23.209-3.984a321.524 321.524 0 0 0-7.848 12.897Zm8.081 65.352c-8.385-.936-16.291-2.203-23.593-3.793c2.26-7.3 5.045-14.885 8.298-22.6a321.187 321.187 0 0 0 7.257 13.246c2.594 4.48 5.28 8.868 8.038 13.147Zm37.542 31.03c-5.184-5.592-10.354-11.779-15.403-18.433c4.902.192 9.899.29 14.978.29c5.218 0 10.376-.117 15.453-.343c-4.985 6.774-10.018 12.97-15.028 18.486Zm52.198-57.817c3.422 7.8 6.306 15.345 8.596 22.52c-7.422 1.694-15.436 3.058-23.88 4.071a382.417 382.417 0 0 0 7.859-13.026a347.403 347.403 0 0 0 7.425-13.565Zm-16.898 8.101a358.557 358.557 0 0 1-12.281 19.815a329.4 329.4 0 0 1-23.444.823c-7.967 0-15.716-.248-23.178-.732a310.202 310.202 0 0 1-12.513-19.846h.001a307.41 307.41 0 0 1-10.923-20.627a310.278 310.278 0 0 1 10.89-20.637l-.001.001a307.318 307.318 0 0 1 12.413-19.761c7.613-.576 15.42-.876 23.31-.876H128c7.926 0 15.743.303 23.354.883a329.357 329.357 0 0 1 12.335 19.695a358.489 358.489 0 0 1 11.036 20.54a329.472 329.472 0 0 1-11 20.722Zm22.56-122.124c8.572 4.944 11.906 24.881 6.52 51.026c-.344 1.668-.73 3.367-1.15 5.09c-10.622-2.452-22.155-4.275-34.23-5.408c-7.034-10.017-14.323-19.124-21.64-27.008a160.789 160.789 0 0 1 5.888-5.4c18.9-16.447 36.564-22.941 44.612-18.3ZM128 90.808c12.625 0 22.86 10.235 22.86 22.86s-10.235 22.86-22.86 22.86s-22.86-10.235-22.86-22.86s10.235-22.86 22.86-22.86Z"></path></svg>
+```
+
+## File: frontend/src/assets/vite.svg
+```xml
+<svg xmlns="http://www.w3.org/2000/svg" width="77" height="47" fill="none" aria-labelledby="vite-logo-title" viewBox="0 0 77 47"><title id="vite-logo-title">Vite</title><style>.parenthesis{fill:#000}@media (prefers-color-scheme:dark){.parenthesis{fill:#fff}}</style><path fill="#9135ff" d="M40.151 45.71c-.663.844-2.02.374-2.02-.699V34.708a2.26 2.26 0 0 0-2.262-2.262H24.493c-.92 0-1.457-1.04-.92-1.788l7.479-10.471c1.07-1.498 0-3.578-1.842-3.578H15.443c-.92 0-1.456-1.04-.92-1.788l9.696-13.576c.213-.297.556-.474.92-.474h28.894c.92 0 1.456 1.04.92 1.788l-7.48 10.472c-1.07 1.497 0 3.578 1.842 3.578h11.376c.944 0 1.474 1.087.89 1.83L40.153 45.712z"/><mask id="a" width="48" height="47" x="14" y="0" maskUnits="userSpaceOnUse" style="mask-type:alpha"><path fill="#000" d="M40.047 45.71c-.663.843-2.02.374-2.02-.699V34.708a2.26 2.26 0 0 0-2.262-2.262H24.389c-.92 0-1.457-1.04-.92-1.788l7.479-10.472c1.07-1.497 0-3.578-1.842-3.578H15.34c-.92 0-1.456-1.04-.92-1.788l9.696-13.575c.213-.297.556-.474.92-.474H53.93c.92 0 1.456 1.04.92 1.788L47.37 13.03c-1.07 1.498 0 3.578 1.842 3.578h11.376c.944 0 1.474 1.088.89 1.831L40.049 45.712z"/></mask><g mask="url(#a)"><g filter="url(#b)"><ellipse cx="5.508" cy="14.704" fill="#eee6ff" rx="5.508" ry="14.704" transform="rotate(269.814 20.96 11.29)scale(-1 1)"/></g><g filter="url(#c)"><ellipse cx="10.399" cy="29.851" fill="#eee6ff" rx="10.399" ry="29.851" transform="rotate(89.814 -16.902 -8.275)scale(1 -1)"/></g><g filter="url(#d)"><ellipse cx="5.508" cy="30.487" fill="#8900ff" rx="5.508" ry="30.487" transform="rotate(89.814 -19.197 -7.127)scale(1 -1)"/></g><g filter="url(#e)"><ellipse cx="5.508" cy="30.599" fill="#8900ff" rx="5.508" ry="30.599" transform="rotate(89.814 -25.928 4.177)scale(1 -1)"/></g><g filter="url(#f)"><ellipse cx="5.508" cy="30.599" fill="#8900ff" rx="5.508" ry="30.599" transform="rotate(89.814 -25.738 5.52)scale(1 -1)"/></g><g filter="url(#g)"><ellipse cx="14.072" cy="22.078" fill="#eee6ff" rx="14.072" ry="22.078" transform="rotate(93.35 31.245 55.578)scale(-1 1)"/></g><g filter="url(#h)"><ellipse cx="3.47" cy="21.501" fill="#8900ff" rx="3.47" ry="21.501" transform="rotate(89.009 35.419 55.202)scale(-1 1)"/></g><g filter="url(#i)"><ellipse cx="3.47" cy="21.501" fill="#8900ff" rx="3.47" ry="21.501" transform="rotate(89.009 35.419 55.202)scale(-1 1)"/></g><g filter="url(#j)"><ellipse cx="14.592" cy="9.743" fill="#8900ff" rx="4.407" ry="29.108" transform="rotate(39.51 14.592 9.743)"/></g><g filter="url(#k)"><ellipse cx="61.728" cy="-5.321" fill="#8900ff" rx="4.407" ry="29.108" transform="rotate(37.892 61.728 -5.32)"/></g><g filter="url(#l)"><ellipse cx="55.618" cy="7.104" fill="#00c2ff" rx="5.971" ry="9.665" transform="rotate(37.892 55.618 7.104)"/></g><g filter="url(#m)"><ellipse cx="12.326" cy="39.103" fill="#8900ff" rx="4.407" ry="29.108" transform="rotate(37.892 12.326 39.103)"/></g><g filter="url(#n)"><ellipse cx="12.326" cy="39.103" fill="#8900ff" rx="4.407" ry="29.108" transform="rotate(37.892 12.326 39.103)"/></g><g filter="url(#o)"><ellipse cx="49.857" cy="30.678" fill="#8900ff" rx="4.407" ry="29.108" transform="rotate(37.892 49.857 30.678)"/></g><g filter="url(#p)"><ellipse cx="52.623" cy="33.171" fill="#00c2ff" rx="5.971" ry="15.297" transform="rotate(37.892 52.623 33.17)"/></g></g><path d="M6.919 0c-9.198 13.166-9.252 33.575 0 46.789h6.215c-9.25-13.214-9.196-33.623 0-46.789zm62.424 0h-6.215c9.198 13.166 9.252 33.575 0 46.789h6.215c9.25-13.214 9.196-33.623 0-46.789" class="parenthesis"/><defs><filter id="b" width="60.045" height="41.654" x="-5.564" y="16.92" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17286" stdDeviation="7.659"/></filter><filter id="c" width="90.34" height="51.437" x="-40.407" y="-6.762" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17286" stdDeviation="7.659"/></filter><filter id="d" width="79.355" height="29.4" x="-35.435" y="2.801" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17286" stdDeviation="4.596"/></filter><filter id="e" width="79.579" height="29.4" x="-30.84" y="20.8" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17286" stdDeviation="4.596"/></filter><filter id="f" width="79.579" height="29.4" x="-29.307" y="21.949" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17286" stdDeviation="4.596"/></filter><filter id="g" width="74.749" height="58.852" x="29.961" y="-17.13" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17286" stdDeviation="7.659"/></filter><filter id="h" width="61.377" height="25.362" x="37.754" y="3.055" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17286" stdDeviation="4.596"/></filter><filter id="i" width="61.377" height="25.362" x="37.754" y="3.055" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17286" stdDeviation="4.596"/></filter><filter id="j" width="56.045" height="63.649" x="-13.43" y="-22.082" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17286" stdDeviation="4.596"/></filter><filter id="k" width="54.814" height="64.646" x="34.321" y="-37.644" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17286" stdDeviation="4.596"/></filter><filter id="l" width="33.541" height="35.313" x="38.847" y="-10.552" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17286" stdDeviation="4.596"/></filter><filter id="m" width="54.814" height="64.646" x="-15.081" y="6.78" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17286" stdDeviation="4.596"/></filter><filter id="n" width="54.814" height="64.646" x="-15.081" y="6.78" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17286" stdDeviation="4.596"/></filter><filter id="o" width="54.814" height="64.646" x="22.45" y="-1.645" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17286" stdDeviation="4.596"/></filter><filter id="p" width="39.409" height="43.623" x="32.919" y="11.36" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17286" stdDeviation="4.596"/></filter></defs></svg>
+```
+
 ## File: frontend/src/components/PocketTalkback.tsx
 ```typescript
 import { useState, useCallback, useEffect } from 'react';
-import type { InstructorRole, TalkbackRoute } from '../types/audio';
+import type { InstructorNames, InstructorRole, TalkbackRoute } from '../types/audio';
+import { DEFAULT_INSTRUCTOR_NAMES } from '../utils/constants';
 
 interface PocketTalkbackProps {
   role: InstructorRole;
+  instructorNames: InstructorNames;
   isConnected: boolean;
   onAudioUpdate: (update: any) => void;
   onExit: () => void;
 }
 
-const ROLE_META: Record<InstructorRole, { label: string; badgeClass: string }> = {
-  'instructor-1': { label: 'Instruktor 1 (I1)', badgeClass: 'bg-blue-100 text-blue-800 border-blue-200' },
-  'instructor-2': { label: 'Instruktor 2 (I2)', badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
-  'instructor-3': { label: 'Instruktor 3 (I3)', badgeClass: 'bg-amber-100 text-amber-800 border-amber-200' },
+const ROLE_BADGE_CLASS: Record<InstructorRole, string> = {
+  'instructor-1': 'bg-blue-100 text-blue-800 border-blue-200',
+  'instructor-2': 'bg-emerald-100 text-emerald-800 border-emerald-200',
+  'instructor-3': 'bg-amber-100 text-amber-800 border-amber-200',
 };
 
 const POCKET_BUTTONS: {
@@ -293,14 +910,14 @@ const POCKET_BUTTONS: {
 
 export function PocketTalkback({
   role,
+  instructorNames,
   isConnected,
   onAudioUpdate,
   onExit,
 }: PocketTalkbackProps) {
   const [activeRoutes, setActiveRoutes] = useState<Record<string, boolean>>({});
-  const meta = ROLE_META[role];
+  const displayName = instructorNames[role] || DEFAULT_INSTRUCTOR_NAMES[role];
 
-  // Display wach halten, sofern vom Browser unterstützt (Screen Wake Lock API)
   useEffect(() => {
     let wakeLock: any = null;
     const requestWakeLock = async () => {
@@ -345,12 +962,11 @@ export function PocketTalkback({
 
   return (
     <div className="h-[100dvh] w-screen bg-slate-50 p-2.5 flex flex-col gap-2.5 select-none overflow-hidden">
-      {/* Minimale Kopfzeile */}
       <header className="flex items-center justify-between bg-white px-3 py-2 rounded-xl border border-slate-200 shadow-sm shrink-0">
         <div className="flex items-center gap-2">
           <div className={`w-2.5 h-2.5 rounded-full ${isConnected ? 'bg-emerald-500' : 'bg-red-500'}`} />
-          <span className={`text-xs font-black px-2.5 py-1 rounded-lg border ${meta.badgeClass}`}>
-            {meta.label}
+          <span className={`text-xs font-black px-2.5 py-1 rounded-lg border ${ROLE_BADGE_CLASS[role]}`}>
+            {displayName}
           </span>
         </div>
         <button
@@ -361,7 +977,6 @@ export function PocketTalkback({
         </button>
       </header>
 
-      {/* 4 bildschirmfüllende PTT-Tasten (reines Gedrückthalten, nur eigenes Mikrofon) */}
       <main className="flex-1 grid grid-cols-1 gap-2.5 min-h-0">
         {POCKET_BUTTONS.map((btn) => {
           const isActive = Boolean(activeRoutes[btn.id]);
@@ -414,29 +1029,29 @@ interface VerticalFaderProps {
 
 const ACCENT_STYLES: Record<FaderAccent, { fill: string; thumb: string; text: string }> = {
   blue: {
-    fill: 'bg-blue-500',
-    thumb: 'border-blue-600',
-    text: 'text-blue-700',
+    fill: 'bg-blue-600',
+    thumb: 'border-blue-700',
+    text: 'text-slate-900',
   },
   emerald: {
-    fill: 'bg-emerald-500',
-    thumb: 'border-emerald-600',
-    text: 'text-emerald-700',
+    fill: 'bg-emerald-600',
+    thumb: 'border-emerald-700',
+    text: 'text-slate-900',
   },
   amber: {
     fill: 'bg-amber-500',
     thumb: 'border-amber-600',
-    text: 'text-amber-700',
+    text: 'text-slate-900',
   },
   indigo: {
-    fill: 'bg-indigo-500',
-    thumb: 'border-indigo-600',
-    text: 'text-indigo-700',
+    fill: 'bg-indigo-600',
+    thumb: 'border-indigo-700',
+    text: 'text-slate-900',
   },
   slate: {
-    fill: 'bg-slate-700',
-    thumb: 'border-slate-800',
-    text: 'text-slate-700',
+    fill: 'bg-slate-800',
+    thumb: 'border-slate-900',
+    text: 'text-slate-900',
   },
 };
 
@@ -482,7 +1097,6 @@ export function VerticalFader({
     isDraggingRef.current = true;
     lastSentValueRef.current = clampedValue;
     e.currentTarget.setPointerCapture(e.pointerId);
-    // Sofortiger Klick-to-Jump an die angeklickte Position
     updateFromClientY(e.clientY);
   };
 
@@ -501,34 +1115,44 @@ export function VerticalFader({
 
   return (
     <div className="flex flex-col items-center w-full h-full select-none min-h-0">
-      {/* Kompakte Prozent-Anzeige oben */}
+      {/* Kontraststarke Prozent-Anzeige */}
       {showValue && (
         <div
-          className={`font-mono font-bold leading-none mb-1.5 shrink-0 ${
-            compact ? 'text-[9px]' : 'text-[10px]'
+          className={`font-mono font-extrabold leading-none mb-1.5 shrink-0 ${
+            compact ? 'text-[10px]' : 'text-xs'
           } ${isMuted ? 'text-slate-400 line-through' : styles.text}`}
         >
           {clampedValue}%
         </div>
       )}
 
-      {/* Klick- & Ziehbereich inkl. Skala */}
+      {/* Klick- & Ziehbereich inkl. gut lesbarer Skala */}
       <div className="relative flex-1 w-full flex items-center justify-center min-h-[70px] py-2">
-        {/* Prozent-Skala links neben der Spur */}
         {!compact && (
-          <div className="absolute left-0.5 inset-y-2 flex flex-col justify-between pointer-events-none select-none z-0">
-            {SCALE_TICKS.map((tick) => (
-              <div key={tick} className="flex items-center gap-0.5">
-                <span className="text-[8px] font-mono leading-none text-slate-400 w-4 text-right">
-                  {tick}
-                </span>
-                <span className="w-1.5 h-px bg-slate-300" />
-              </div>
-            ))}
+          <div className="absolute left-0 inset-y-2 flex flex-col justify-between pointer-events-none select-none z-0">
+            {SCALE_TICKS.map((tick) => {
+              const isMajor = tick === 100 || tick === 50 || tick === 0;
+              return (
+                <div key={tick} className="flex items-center gap-1">
+                  <span
+                    className={`text-[10px] font-mono leading-none w-6 text-right ${
+                      isMajor ? 'font-bold text-slate-700' : 'font-semibold text-slate-500'
+                    }`}
+                  >
+                    {tick}
+                  </span>
+                  <span
+                    className={`h-px ${
+                      isMajor ? 'w-2 bg-slate-500' : 'w-1.5 bg-slate-400'
+                    }`}
+                  />
+                </div>
+              );
+            })}
           </div>
         )}
 
-        {/* Interaktive Fader-Spur (breiter Klick-Korridor für einfache Mausbedienung) */}
+        {/* Interaktive Fader-Spur */}
         <div
           ref={trackRef}
           role="slider"
@@ -541,21 +1165,21 @@ export function VerticalFader({
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
           className={`relative h-full flex justify-center cursor-pointer touch-none z-10 ${
-            compact ? 'w-7' : 'w-10 ml-3'
+            compact ? 'w-7' : 'w-10 ml-5'
           }`}
         >
           {/* Hintergrund-Spur */}
           <div
-            className={`absolute inset-y-0 rounded-full bg-slate-200 pointer-events-none ${
-              compact ? 'w-1.5' : 'w-2'
+            className={`absolute inset-y-0 rounded-full bg-slate-300 pointer-events-none ${
+              compact ? 'w-1.5' : 'w-2.5'
             }`}
           />
 
-          {/* Feine Teilstriche im Compact-Modus direkt an der Spur */}
+          {/* Teilstriche im Compact-Modus */}
           {compact && (
             <div className="absolute inset-y-0 inset-x-0 flex flex-col justify-between items-center pointer-events-none">
               {SCALE_TICKS.map((tick) => (
-                <div key={tick} className="w-3.5 h-px bg-slate-300/80" />
+                <div key={tick} className="w-4 h-px bg-slate-400" />
               ))}
             </div>
           )}
@@ -563,16 +1187,16 @@ export function VerticalFader({
           {/* Aktive Pegel-Füllung */}
           <div
             className={`absolute bottom-0 rounded-full pointer-events-none transition-colors ${
-              compact ? 'w-1.5' : 'w-2'
-            } ${isMuted ? 'bg-slate-300' : styles.fill}`}
+              compact ? 'w-1.5' : 'w-2.5'
+            } ${isMuted ? 'bg-slate-400' : styles.fill}`}
             style={{ height: `${clampedValue}%` }}
           />
 
           {/* Fader-Kappe (Thumb) */}
           <div
             className={`absolute bg-white border-2 rounded-md shadow-md pointer-events-none flex items-center justify-center transition-colors ${
-              compact ? 'w-5 h-3.5' : 'w-7 h-4'
-            } ${isMuted ? 'border-slate-300' : styles.thumb}`}
+              compact ? 'w-5 h-3.5' : 'w-8 h-4.5 py-1'
+            } ${isMuted ? 'border-slate-400' : styles.thumb}`}
             style={{
               bottom: `${clampedValue}%`,
               transform: 'translateY(50%)',
@@ -580,98 +1204,14 @@ export function VerticalFader({
           >
             <div
               className={`h-0.5 rounded-full ${
-                compact ? 'w-2.5' : 'w-3.5'
-              } ${isMuted ? 'bg-slate-300' : 'bg-slate-400'}`}
+                compact ? 'w-2.5' : 'w-4'
+              } ${isMuted ? 'bg-slate-400' : 'bg-slate-700'}`}
             />
           </div>
         </div>
       </div>
     </div>
   );
-}
-```
-
-## File: frontend/src/assets/react.svg
-```xml
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" aria-hidden="true" role="img" class="iconify iconify--logos" width="35.93" height="32" preserveAspectRatio="xMidYMid meet" viewBox="0 0 256 228"><path fill="#00D8FF" d="M210.483 73.824a171.49 171.49 0 0 0-8.24-2.597c.465-1.9.893-3.777 1.273-5.621c6.238-30.281 2.16-54.676-11.769-62.708c-13.355-7.7-35.196.329-57.254 19.526a171.23 171.23 0 0 0-6.375 5.848a155.866 155.866 0 0 0-4.241-3.917C100.759 3.829 77.587-4.822 63.673 3.233C50.33 10.957 46.379 33.89 51.995 62.588a170.974 170.974 0 0 0 1.892 8.48c-3.28.932-6.445 1.924-9.474 2.98C17.309 83.498 0 98.307 0 113.668c0 15.865 18.582 31.778 46.812 41.427a145.52 145.52 0 0 0 6.921 2.165a167.467 167.467 0 0 0-2.01 9.138c-5.354 28.2-1.173 50.591 12.134 58.266c13.744 7.926 36.812-.22 59.273-19.855a145.567 145.567 0 0 0 5.342-4.923a168.064 168.064 0 0 0 6.92 6.314c21.758 18.722 43.246 26.282 56.54 18.586c13.731-7.949 18.194-32.003 12.4-61.268a145.016 145.016 0 0 0-1.535-6.842c1.62-.48 3.21-.974 4.76-1.488c29.348-9.723 48.443-25.443 48.443-41.52c0-15.417-17.868-30.326-45.517-39.844Zm-6.365 70.984c-1.4.463-2.836.91-4.3 1.345c-3.24-10.257-7.612-21.163-12.963-32.432c5.106-11 9.31-21.767 12.459-31.957c2.619.758 5.16 1.557 7.61 2.4c23.69 8.156 38.14 20.213 38.14 29.504c0 9.896-15.606 22.743-40.946 31.14Zm-10.514 20.834c2.562 12.94 2.927 24.64 1.23 33.787c-1.524 8.219-4.59 13.698-8.382 15.893c-8.067 4.67-25.32-1.4-43.927-17.412a156.726 156.726 0 0 1-6.437-5.87c7.214-7.889 14.423-17.06 21.459-27.246c12.376-1.098 24.068-2.894 34.671-5.345a134.17 134.17 0 0 1 1.386 6.193ZM87.276 214.515c-7.882 2.783-14.16 2.863-17.955.675c-8.075-4.657-11.432-22.636-6.853-46.752a156.923 156.923 0 0 1 1.869-8.499c10.486 2.32 22.093 3.988 34.498 4.994c7.084 9.967 14.501 19.128 21.976 27.15a134.668 134.668 0 0 1-4.877 4.492c-9.933 8.682-19.886 14.842-28.658 17.94ZM50.35 144.747c-12.483-4.267-22.792-9.812-29.858-15.863c-6.35-5.437-9.555-10.836-9.555-15.216c0-9.322 13.897-21.212 37.076-29.293c2.813-.98 5.757-1.905 8.812-2.773c3.204 10.42 7.406 21.315 12.477 32.332c-5.137 11.18-9.399 22.249-12.634 32.792a134.718 134.718 0 0 1-6.318-1.979Zm12.378-84.26c-4.811-24.587-1.616-43.134 6.425-47.789c8.564-4.958 27.502 2.111 47.463 19.835a144.318 144.318 0 0 1 3.841 3.545c-7.438 7.987-14.787 17.08-21.808 26.988c-12.04 1.116-23.565 2.908-34.161 5.309a160.342 160.342 0 0 1-1.76-7.887Zm110.427 27.268a347.8 347.8 0 0 0-7.785-12.803c8.168 1.033 15.994 2.404 23.343 4.08c-2.206 7.072-4.956 14.465-8.193 22.045a381.151 381.151 0 0 0-7.365-13.322Zm-45.032-43.861c5.044 5.465 10.096 11.566 15.065 18.186a322.04 322.04 0 0 0-30.257-.006c4.974-6.559 10.069-12.652 15.192-18.18ZM82.802 87.83a323.167 323.167 0 0 0-7.227 13.238c-3.184-7.553-5.909-14.98-8.134-22.152c7.304-1.634 15.093-2.97 23.209-3.984a321.524 321.524 0 0 0-7.848 12.897Zm8.081 65.352c-8.385-.936-16.291-2.203-23.593-3.793c2.26-7.3 5.045-14.885 8.298-22.6a321.187 321.187 0 0 0 7.257 13.246c2.594 4.48 5.28 8.868 8.038 13.147Zm37.542 31.03c-5.184-5.592-10.354-11.779-15.403-18.433c4.902.192 9.899.29 14.978.29c5.218 0 10.376-.117 15.453-.343c-4.985 6.774-10.018 12.97-15.028 18.486Zm52.198-57.817c3.422 7.8 6.306 15.345 8.596 22.52c-7.422 1.694-15.436 3.058-23.88 4.071a382.417 382.417 0 0 0 7.859-13.026a347.403 347.403 0 0 0 7.425-13.565Zm-16.898 8.101a358.557 358.557 0 0 1-12.281 19.815a329.4 329.4 0 0 1-23.444.823c-7.967 0-15.716-.248-23.178-.732a310.202 310.202 0 0 1-12.513-19.846h.001a307.41 307.41 0 0 1-10.923-20.627a310.278 310.278 0 0 1 10.89-20.637l-.001.001a307.318 307.318 0 0 1 12.413-19.761c7.613-.576 15.42-.876 23.31-.876H128c7.926 0 15.743.303 23.354.883a329.357 329.357 0 0 1 12.335 19.695a358.489 358.489 0 0 1 11.036 20.54a329.472 329.472 0 0 1-11 20.722Zm22.56-122.124c8.572 4.944 11.906 24.881 6.52 51.026c-.344 1.668-.73 3.367-1.15 5.09c-10.622-2.452-22.155-4.275-34.23-5.408c-7.034-10.017-14.323-19.124-21.64-27.008a160.789 160.789 0 0 1 5.888-5.4c18.9-16.447 36.564-22.941 44.612-18.3ZM128 90.808c12.625 0 22.86 10.235 22.86 22.86s-10.235 22.86-22.86 22.86s-22.86-10.235-22.86-22.86s10.235-22.86 22.86-22.86Z"></path></svg>
-```
-
-## File: frontend/src/assets/vite.svg
-```xml
-<svg xmlns="http://www.w3.org/2000/svg" width="77" height="47" fill="none" aria-labelledby="vite-logo-title" viewBox="0 0 77 47"><title id="vite-logo-title">Vite</title><style>.parenthesis{fill:#000}@media (prefers-color-scheme:dark){.parenthesis{fill:#fff}}</style><path fill="#9135ff" d="M40.151 45.71c-.663.844-2.02.374-2.02-.699V34.708a2.26 2.26 0 0 0-2.262-2.262H24.493c-.92 0-1.457-1.04-.92-1.788l7.479-10.471c1.07-1.498 0-3.578-1.842-3.578H15.443c-.92 0-1.456-1.04-.92-1.788l9.696-13.576c.213-.297.556-.474.92-.474h28.894c.92 0 1.456 1.04.92 1.788l-7.48 10.472c-1.07 1.497 0 3.578 1.842 3.578h11.376c.944 0 1.474 1.087.89 1.83L40.153 45.712z"/><mask id="a" width="48" height="47" x="14" y="0" maskUnits="userSpaceOnUse" style="mask-type:alpha"><path fill="#000" d="M40.047 45.71c-.663.843-2.02.374-2.02-.699V34.708a2.26 2.26 0 0 0-2.262-2.262H24.389c-.92 0-1.457-1.04-.92-1.788l7.479-10.472c1.07-1.497 0-3.578-1.842-3.578H15.34c-.92 0-1.456-1.04-.92-1.788l9.696-13.575c.213-.297.556-.474.92-.474H53.93c.92 0 1.456 1.04.92 1.788L47.37 13.03c-1.07 1.498 0 3.578 1.842 3.578h11.376c.944 0 1.474 1.088.89 1.831L40.049 45.712z"/></mask><g mask="url(#a)"><g filter="url(#b)"><ellipse cx="5.508" cy="14.704" fill="#eee6ff" rx="5.508" ry="14.704" transform="rotate(269.814 20.96 11.29)scale(-1 1)"/></g><g filter="url(#c)"><ellipse cx="10.399" cy="29.851" fill="#eee6ff" rx="10.399" ry="29.851" transform="rotate(89.814 -16.902 -8.275)scale(1 -1)"/></g><g filter="url(#d)"><ellipse cx="5.508" cy="30.487" fill="#8900ff" rx="5.508" ry="30.487" transform="rotate(89.814 -19.197 -7.127)scale(1 -1)"/></g><g filter="url(#e)"><ellipse cx="5.508" cy="30.599" fill="#8900ff" rx="5.508" ry="30.599" transform="rotate(89.814 -25.928 4.177)scale(1 -1)"/></g><g filter="url(#f)"><ellipse cx="5.508" cy="30.599" fill="#8900ff" rx="5.508" ry="30.599" transform="rotate(89.814 -25.738 5.52)scale(1 -1)"/></g><g filter="url(#g)"><ellipse cx="14.072" cy="22.078" fill="#eee6ff" rx="14.072" ry="22.078" transform="rotate(93.35 31.245 55.578)scale(-1 1)"/></g><g filter="url(#h)"><ellipse cx="3.47" cy="21.501" fill="#8900ff" rx="3.47" ry="21.501" transform="rotate(89.009 35.419 55.202)scale(-1 1)"/></g><g filter="url(#i)"><ellipse cx="3.47" cy="21.501" fill="#8900ff" rx="3.47" ry="21.501" transform="rotate(89.009 35.419 55.202)scale(-1 1)"/></g><g filter="url(#j)"><ellipse cx="14.592" cy="9.743" fill="#8900ff" rx="4.407" ry="29.108" transform="rotate(39.51 14.592 9.743)"/></g><g filter="url(#k)"><ellipse cx="61.728" cy="-5.321" fill="#8900ff" rx="4.407" ry="29.108" transform="rotate(37.892 61.728 -5.32)"/></g><g filter="url(#l)"><ellipse cx="55.618" cy="7.104" fill="#00c2ff" rx="5.971" ry="9.665" transform="rotate(37.892 55.618 7.104)"/></g><g filter="url(#m)"><ellipse cx="12.326" cy="39.103" fill="#8900ff" rx="4.407" ry="29.108" transform="rotate(37.892 12.326 39.103)"/></g><g filter="url(#n)"><ellipse cx="12.326" cy="39.103" fill="#8900ff" rx="4.407" ry="29.108" transform="rotate(37.892 12.326 39.103)"/></g><g filter="url(#o)"><ellipse cx="49.857" cy="30.678" fill="#8900ff" rx="4.407" ry="29.108" transform="rotate(37.892 49.857 30.678)"/></g><g filter="url(#p)"><ellipse cx="52.623" cy="33.171" fill="#00c2ff" rx="5.971" ry="15.297" transform="rotate(37.892 52.623 33.17)"/></g></g><path d="M6.919 0c-9.198 13.166-9.252 33.575 0 46.789h6.215c-9.25-13.214-9.196-33.623 0-46.789zm62.424 0h-6.215c9.198 13.166 9.252 33.575 0 46.789h6.215c9.25-13.214 9.196-33.623 0-46.789" class="parenthesis"/><defs><filter id="b" width="60.045" height="41.654" x="-5.564" y="16.92" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17286" stdDeviation="7.659"/></filter><filter id="c" width="90.34" height="51.437" x="-40.407" y="-6.762" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17286" stdDeviation="7.659"/></filter><filter id="d" width="79.355" height="29.4" x="-35.435" y="2.801" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17286" stdDeviation="4.596"/></filter><filter id="e" width="79.579" height="29.4" x="-30.84" y="20.8" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17286" stdDeviation="4.596"/></filter><filter id="f" width="79.579" height="29.4" x="-29.307" y="21.949" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17286" stdDeviation="4.596"/></filter><filter id="g" width="74.749" height="58.852" x="29.961" y="-17.13" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17286" stdDeviation="7.659"/></filter><filter id="h" width="61.377" height="25.362" x="37.754" y="3.055" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17286" stdDeviation="4.596"/></filter><filter id="i" width="61.377" height="25.362" x="37.754" y="3.055" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17286" stdDeviation="4.596"/></filter><filter id="j" width="56.045" height="63.649" x="-13.43" y="-22.082" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17286" stdDeviation="4.596"/></filter><filter id="k" width="54.814" height="64.646" x="34.321" y="-37.644" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17286" stdDeviation="4.596"/></filter><filter id="l" width="33.541" height="35.313" x="38.847" y="-10.552" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17286" stdDeviation="4.596"/></filter><filter id="m" width="54.814" height="64.646" x="-15.081" y="6.78" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17286" stdDeviation="4.596"/></filter><filter id="n" width="54.814" height="64.646" x="-15.081" y="6.78" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17286" stdDeviation="4.596"/></filter><filter id="o" width="54.814" height="64.646" x="22.45" y="-1.645" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17286" stdDeviation="4.596"/></filter><filter id="p" width="39.409" height="43.623" x="32.919" y="11.36" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feFlood flood-opacity="0" result="BackgroundImageFix"/><feBlend in="SourceGraphic" in2="BackgroundImageFix" result="shape"/><feGaussianBlur result="effect1_foregroundBlur_2002_17286" stdDeviation="4.596"/></filter></defs></svg>
-```
-
-## File: frontend/src/components/TalkbackButton.tsx
-```typescript
-interface TalkbackButtonProps {
-  label: string;
-  isActive: boolean;
-  onClick: () => void;
-}
-
-export function TalkbackButton({ label, isActive, onClick }: TalkbackButtonProps) {
-  return (
-    <button 
-      onClick={onClick}
-      className={`min-h-16 rounded-xl font-bold text-lg transition-all ${
-        isActive 
-          ? 'bg-indigo-50 text-indigo-700 border-2 border-indigo-200' 
-          : 'bg-slate-50 text-slate-500 hover:bg-slate-100 border-2 border-transparent'
-      }`}
-    >
-      {label}
-    </button>
-  );
-}
-```
-
-## File: frontend/src/hooks/useAudioState.ts
-```typescript
-
-```
-
-## File: frontend/src/types/audio.ts
-```typescript
-// Die drei festen Instruktor-Rollen
-export type InstructorRole = 'instructor-1' | 'instructor-2' | 'instructor-3';
-
-// Was am WebSocket als Client-Rolle registriert wird
-export type ClientRole = InstructorRole | 'regie';
-
-// Die drei Betriebsarten der App
-export type AppMode = 'regie' | 'tablet' | 'pocket-ptt';
-
-// Fokus-Auswahl im Regie-Header (Zone A)
-export type RegieFocus = 'all' | InstructorRole;
-
-// Talkback-Ziele
-export type TalkbackRoute = 'vog' | 'pat1' | 'pat2' | 'room';
-
-export interface ClientSession {
-  role: ClientRole;
-  mode: AppMode;
-}
-
-export interface ChannelMixState {
-  volume: number; // 0 bis 100
-  mute: boolean;
-  solo: boolean;
-}
-
-export interface MasterMixState {
-  volume: number; // 0 bis 100
-  mute: boolean;
-}
-
-export interface InstructorMixState {
-  channels: Record<string, ChannelMixState>;
-  master: MasterMixState;
-}
-
-export interface MixerState {
-  instructors: Record<InstructorRole, InstructorMixState>;
-  roomMasters: Record<string, MasterMixState>;
-  latchRoute: TalkbackRoute | null;
 }
 ```
 
@@ -817,179 +1357,83 @@ async function runTest() {
 setTimeout(runTest, 500);
 ```
 
-## File: frontend/src/components/RoleSelector.tsx
+## File: frontend/src/types/audio.ts
 ```typescript
-import { useState, useEffect } from 'react';
-import type { ClientSession, InstructorRole } from '../types/audio';
-import QRCode from 'react-qr-code';
+// Die drei festen Trainer-Rollen
+export type InstructorRole = 'instructor-1' | 'instructor-2' | 'instructor-3';
 
-interface RoleSelectorProps {
-  onSelectSession: (session: ClientSession) => void;
+// Zentrale Namens-Zuordnung (Default: Trainer 1–3)
+export type InstructorNames = Record<InstructorRole, string>;
+
+// Was am WebSocket als Client-Rolle registriert wird
+export type ClientRole = InstructorRole | 'regie';
+
+// Die drei Betriebsarten der App
+export type AppMode = 'regie' | 'tablet' | 'pocket-ptt';
+
+// Fokus-Auswahl im Regie-Header (Zone A)
+export type RegieFocus = 'all' | InstructorRole;
+
+// Talkback-Ziele
+export type TalkbackRoute = 'vog' | 'pat1' | 'pat2' | 'room';
+
+export interface ClientSession {
+  role: ClientRole;
+  mode: AppMode;
 }
 
-const INSTRUCTOR_OPTIONS: { id: InstructorRole; label: string; badge: string; accent: string }[] = [
-  { id: 'instructor-1', label: 'Instruktor 1', badge: 'I1', accent: 'bg-blue-100 text-blue-700 border-blue-200' },
-  { id: 'instructor-2', label: 'Instruktor 2', badge: 'I2', accent: 'bg-emerald-100 text-emerald-700 border-emerald-200' },
-  { id: 'instructor-3', label: 'Instruktor 3', badge: 'I3', accent: 'bg-amber-100 text-amber-700 border-amber-200' },
-];
+export interface ChannelMixState {
+  volume: number; // 0 bis 100
+  mute: boolean;
+  solo: boolean;
+}
 
-export function RoleSelector({ onSelectSession }: RoleSelectorProps) {
-  const [serverUrl, setServerUrl] = useState<string>('');
-  const [devMode, setDevMode] = useState(false);
+export interface MasterMixState {
+  volume: number; // 0 bis 100
+  mute: boolean;
+}
 
-  useEffect(() => {
-    fetch('/api/config')
-      .then((res) => res.json())
-      .then((data) => setServerUrl(`http://${data.ip}:${data.port}`))
-      .catch((err) => console.error('Konnte Host-IP nicht laden', err));
-  }, []);
+export interface InstructorMixState {
+  channels: Record<string, ChannelMixState>;
+  master: MasterMixState;
+}
 
-  return (
-    <div className="flex items-center justify-center min-h-screen bg-slate-50 p-3 md:p-6">
-      <div className="max-w-5xl w-full bg-white rounded-2xl shadow-xl overflow-hidden flex flex-col md:flex-row border border-slate-200">
-        {/* LINKS: Betriebsart & Rollenwahl */}
-        <div className="flex-1 p-6 md:p-10 flex flex-col justify-center bg-white">
-          <h1 className="text-3xl font-black text-slate-800 mb-1 tracking-tight">BenSim Soundboard</h1>
-          <p className="text-sm text-slate-500 mb-6">
-            Wähle den Regie-Modus für den zentralen Laptop oder deine persönliche Rolle für Tablet / Handy.
-          </p>
-
-          {/* Regie-Cockpit (Geteilter Laptop) */}
-          <button
-            onClick={() => onSelectSession({ role: 'regie', mode: 'regie' })}
-            className="w-full p-4 mb-5 bg-indigo-50 hover:bg-indigo-100 border-2 border-indigo-200 hover:border-indigo-400 text-indigo-900 rounded-xl transition-all flex justify-between items-center group text-left shadow-sm"
-          >
-            <div>
-              <div className="text-lg font-black flex items-center gap-2">
-                <span>🎛️ Regie-Cockpit (Laptop)</span>
-                <span className="text-[10px] font-bold uppercase tracking-wider bg-indigo-600 text-white px-2 py-0.5 rounded-full">
-                  Alle 3 Plätze
-                </span>
-              </div>
-              <div className="text-xs text-indigo-700/80 mt-0.5 font-medium">
-                Sync-First In-Ear (I1–I3), 3 Master-Regler, Einzel-PTT &amp; Offen-Modus
-              </div>
-            </div>
-            <span className="text-indigo-500 font-bold text-xl group-hover:translate-x-1 transition-transform">
-              ➔
-            </span>
-          </button>
-
-          {/* Einzel-Rollen für Tablet & Handy */}
-          <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2">
-            Einzelgeräte (iPad / Smartphone)
-          </div>
-
-          <div className="flex flex-col gap-2.5">
-            {INSTRUCTOR_OPTIONS.map((opt) => (
-              <div
-                key={opt.id}
-                className="flex items-center justify-between gap-2 p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
-              >
-                <div className="flex items-center gap-2.5 pl-1">
-                  <span className={`text-xs font-black px-2 py-1 rounded-md border ${opt.accent}`}>
-                    {opt.badge}
-                  </span>
-                  <span className="font-bold text-slate-700 text-base">{opt.label}</span>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => onSelectSession({ role: opt.id, mode: 'tablet' })}
-                    className="px-3.5 py-2 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 font-bold text-xs rounded-lg transition-colors"
-                  >
-                    Tablet (Voll)
-                  </button>
-                  <button
-                    onClick={() => onSelectSession({ role: opt.id, mode: 'pocket-ptt' })}
-                    className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs rounded-lg transition-colors"
-                  >
-                    🎙️ Nur PTT (Handy)
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* RECHTS: System Panel & QR-Code */}
-        <div className="w-full md:w-[360px] bg-slate-50 text-slate-800 p-6 md:p-8 flex flex-col items-center justify-center relative border-t md:border-t-0 md:border-l border-slate-200 shadow-inner">
-          <button
-            onClick={() => setDevMode(!devMode)}
-            className="absolute top-4 right-4 text-[11px] font-mono px-2.5 py-1 rounded border border-slate-300 text-slate-500 hover:text-slate-800 hover:border-slate-400 hover:bg-white transition-all"
-          >
-            {devMode ? 'UI MODUS' : 'DEV MODUS'}
-          </button>
-
-          {devMode ? (
-            <div className="w-full flex flex-col justify-center font-mono text-xs space-y-3 mt-6">
-              <div className="text-indigo-600 font-bold mb-2 text-sm border-b border-slate-200 pb-2">
-                # SYSTEM STATUS
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-slate-500">Host-IP:</span>
-                <span className="font-semibold">{serverUrl.replace('http://', '') || '...'}</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-slate-500">Node Port:</span>
-                <span className="font-semibold">8080 (TCP)</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-slate-500">X32 Target:</span>
-                <span className="text-amber-600 font-semibold">192.168.1.100:10023</span>
-              </div>
-              <div className="mt-4 p-3 bg-white rounded-lg border border-slate-200 text-indigo-600 space-y-1.5 shadow-sm">
-                <div>&gt; Express Server läuft.</div>
-                <div>&gt; WebSockets bereit.</div>
-                <div className="animate-pulse">&gt; Warte auf Clients...</div>
-              </div>
-            </div>
-          ) : (
-            <div className="flex flex-col items-center text-center w-full mt-4 md:mt-0">
-              <h2 className="text-lg font-bold mb-1 text-slate-700">Tablet / Handy verbinden</h2>
-              <p className="text-slate-500 text-xs mb-5">Scanne den Code im WLAN BenSim-Audio</p>
-
-              {serverUrl ? (
-                <div className="bg-white p-3.5 rounded-2xl shadow-sm border border-slate-200 mb-5">
-                  <QRCode value={serverUrl} size={168} className="rounded" />
-                </div>
-              ) : (
-                <div className="w-[196px] h-[196px] bg-slate-200 rounded-2xl mb-5 animate-pulse" />
-              )}
-
-              <div className="w-full bg-white p-2.5 rounded-lg border border-slate-200 flex items-center justify-between shadow-sm">
-                <span className="text-slate-500 text-[10px] uppercase tracking-wider font-bold">
-                  Netzwerk IP
-                </span>
-                <span className="font-mono text-xs text-indigo-600 font-bold">
-                  {serverUrl || 'Lade...'}
-                </span>
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
+export interface MixerState {
+  instructors: Record<InstructorRole, InstructorMixState>;
+  instructorNames: InstructorNames;
+  roomMasters: Record<string, MasterMixState>;
+  latchRoute: TalkbackRoute | null;
 }
 ```
 
 ## File: frontend/src/utils/constants.ts
 ```typescript
-import type { InstructorRole } from '../types/audio';
+import type { InstructorNames, InstructorRole } from '../types/audio';
 
-export const ROLES: { id: InstructorRole; label: string }[] = [
-  { id: 'instructor-1', label: 'Instruktor 1' },
-  { id: 'instructor-2', label: 'Instruktor 2' },
-  { id: 'instructor-3', label: 'Instruktor 3' },
+export const DEFAULT_INSTRUCTOR_NAMES: InstructorNames = {
+  'instructor-1': 'Trainer 1',
+  'instructor-2': 'Trainer 2',
+  'instructor-3': 'Trainer 3',
+};
+
+export const ROLES: { id: InstructorRole; label: string; short: string }[] = [
+  { id: 'instructor-1', label: 'Trainer 1', short: 'T1' },
+  { id: 'instructor-2', label: 'Trainer 2', short: 'T2' },
+  { id: 'instructor-3', label: 'Trainer 3', short: 'T3' },
 ];
 
-// Die initiale IP des Linux-Backend-Rechners im Regie-Rack.
-// (Im Entwicklungsmodus nutzen wir vorerst localhost)
-// window.location.hostname liest automatisch die IP des PCs aus, der die Website hostet!
+// Kurzform für die schmalen 3-fach-Master-Fader in Spalte 11
+export function getShortTrainerName(role: InstructorRole, names?: InstructorNames): string {
+  const full = (names?.[role] || DEFAULT_INSTRUCTOR_NAMES[role]).trim();
+  const defaultName = DEFAULT_INSTRUCTOR_NAMES[role];
+  if (full === defaultName) {
+    return ROLES.find((r) => r.id === role)?.short || full;
+  }
+  return full.length > 5 ? full.slice(0, 5) : full;
+}
+
 export const WS_URL = `ws://${window.location.hostname}:8080`;
 
-// Eine Vorlage für einen komplett zurückgesetzten (leeren) Talkback-Status
 export const DEFAULT_TALKBACK_ROUTING = {
   vog: false,
   raum: false,
@@ -1095,83 +1539,228 @@ export const DEFAULT_TALKBACK_ROUTING = {
 }
 ```
 
+## File: frontend/src/components/RoleSelector.tsx
+```typescript
+import { useState, useEffect } from 'react';
+import type { ClientSession, InstructorNames, InstructorRole } from '../types/audio';
+import { DEFAULT_INSTRUCTOR_NAMES } from '../utils/constants';
+import QRCode from 'react-qr-code';
+
+interface RoleSelectorProps {
+  onSelectSession: (session: ClientSession) => void;
+}
+
+const TRAINER_OPTIONS: { id: InstructorRole; badge: string; accent: string }[] = [
+  { id: 'instructor-1', badge: 'T1', accent: 'bg-blue-100 text-blue-700 border-blue-200' },
+  { id: 'instructor-2', badge: 'T2', accent: 'bg-emerald-100 text-emerald-700 border-emerald-200' },
+  { id: 'instructor-3', badge: 'T3', accent: 'bg-amber-100 text-amber-700 border-amber-200' },
+];
+
+export function RoleSelector({ onSelectSession }: RoleSelectorProps) {
+  const [serverUrl, setServerUrl] = useState<string>('');
+  const [names, setNames] = useState<InstructorNames>({ ...DEFAULT_INSTRUCTOR_NAMES });
+  const [devMode, setDevMode] = useState(false);
+
+  useEffect(() => {
+    fetch('/api/config')
+      .then((res) => res.json())
+      .then((data) => {
+        setServerUrl(`http://${data.ip}:${data.port}`);
+        if (data.instructorNames) {
+          setNames(data.instructorNames);
+        }
+      })
+      .catch((err) => console.error('Konnte Host-Konfiguration nicht laden', err));
+  }, []);
+
+  const saveName = (role: InstructorRole, value: string) => {
+    fetch('/api/names', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ role, name: value }),
+    })
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.instructorNames) {
+          setNames(data.instructorNames);
+        }
+      })
+      .catch((err) => console.error('Konnte Namen nicht speichern', err));
+  };
+
+  return (
+    <div className="flex items-center justify-center min-h-screen bg-slate-50 p-3 md:p-6">
+      <div className="max-w-5xl w-full bg-white rounded-2xl shadow-xl overflow-hidden flex flex-col md:flex-row border border-slate-200">
+        {/* LINKS: Betriebsart, Namen & Rollenwahl */}
+        <div className="flex-1 p-6 md:p-10 flex flex-col justify-center bg-white">
+          <h1 className="text-3xl font-black text-slate-800 mb-1 tracking-tight">
+            BenSim Soundboard
+          </h1>
+          <p className="text-sm text-slate-500 mb-6">
+            Wähle den Regie-Modus für den zentralen Laptop oder deine persönliche Rolle für Tablet / Handy.
+          </p>
+
+          {/* Regie-Cockpit (Geteilter Laptop) */}
+          <button
+            onClick={() => onSelectSession({ role: 'regie', mode: 'regie' })}
+            className="w-full p-4 mb-5 bg-indigo-50 hover:bg-indigo-100 border-2 border-indigo-200 hover:border-indigo-400 text-indigo-900 rounded-xl transition-all flex justify-between items-center group text-left shadow-sm"
+          >
+            <div>
+              <div className="text-lg font-black flex items-center gap-2">
+                <span>🎛️ Regie-Cockpit (Laptop)</span>
+                <span className="text-[10px] font-bold uppercase tracking-wider bg-indigo-600 text-white px-2 py-0.5 rounded-full">
+                  Alle 3 Plätze
+                </span>
+              </div>
+              <div className="text-xs text-indigo-700/80 mt-0.5 font-medium">
+                Sync-First In-Ear, 3 Master-Regler, Einzel-PTT &amp; Offen-Modus
+              </div>
+            </div>
+            <span className="text-indigo-500 font-bold text-xl group-hover:translate-x-1 transition-transform">
+              ➔
+            </span>
+          </button>
+
+          {/* Einzel-Rollen + zentrale Namens-Eingabe */}
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+              Team-Namen &amp; Einzelgeräte (iPad / Smartphone)
+            </span>
+            <span className="text-[10px] text-slate-400 font-medium">
+              Namen gelten für alle Geräte
+            </span>
+          </div>
+
+          <div className="flex flex-col gap-2.5">
+            {TRAINER_OPTIONS.map((opt) => (
+              <div
+                key={opt.id}
+                className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
+              >
+                <div className="flex items-center gap-2 flex-1 min-w-[160px]">
+                  <span className={`text-xs font-black px-2 py-1 rounded-md border shrink-0 ${opt.accent}`}>
+                    {opt.badge}
+                  </span>
+                  <input
+                    type="text"
+                    value={names[opt.id] ?? ''}
+                    maxLength={14}
+                    onChange={(e) => setNames((prev) => ({ ...prev, [opt.id]: e.target.value }))}
+                    onBlur={(e) => saveName(opt.id, e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.currentTarget.blur();
+                      }
+                    }}
+                    placeholder={DEFAULT_INSTRUCTOR_NAMES[opt.id]}
+                    className="w-full bg-white border border-slate-200 focus:border-indigo-400 focus:ring-1 focus:ring-indigo-400 rounded-lg px-2.5 py-1.5 font-bold text-slate-800 text-sm outline-none"
+                  />
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    onClick={() => onSelectSession({ role: opt.id, mode: 'tablet' })}
+                    className="px-3 py-2 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 font-bold text-xs rounded-lg transition-colors"
+                  >
+                    Tablet (Voll)
+                  </button>
+                  <button
+                    onClick={() => onSelectSession({ role: opt.id, mode: 'pocket-ptt' })}
+                    className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs rounded-lg transition-colors"
+                  >
+                    🎙️ Nur PTT (Handy)
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* RECHTS: System Panel & QR-Code */}
+        <div className="w-full md:w-[360px] bg-slate-50 text-slate-800 p-6 md:p-8 flex flex-col items-center justify-center relative border-t md:border-t-0 md:border-l border-slate-200 shadow-inner">
+          <button
+            onClick={() => setDevMode(!devMode)}
+            className="absolute top-4 right-4 text-[11px] font-mono px-2.5 py-1 rounded border border-slate-300 text-slate-500 hover:text-slate-800 hover:border-slate-400 hover:bg-white transition-all"
+          >
+            {devMode ? 'UI MODUS' : 'DEV MODUS'}
+          </button>
+
+          {devMode ? (
+            <div className="w-full flex flex-col justify-center font-mono text-xs space-y-3 mt-6">
+              <div className="text-indigo-600 font-bold mb-2 text-sm border-b border-slate-200 pb-2">
+                # SYSTEM STATUS
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-slate-500">Host-IP:</span>
+                <span className="font-semibold">{serverUrl.replace('http://', '') || '...'}</span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-slate-500">Node Port:</span>
+                <span className="font-semibold">8080 (TCP)</span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-slate-500">X32 Target:</span>
+                <span className="text-amber-600 font-semibold">192.168.1.100:10023</span>
+              </div>
+              <div className="mt-4 p-3 bg-white rounded-lg border border-slate-200 text-indigo-600 space-y-1.5 shadow-sm">
+                <div>&gt; Express Server läuft.</div>
+                <div>&gt; WebSockets bereit.</div>
+                <div className="animate-pulse">&gt; Warte auf Clients...</div>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-col items-center text-center w-full mt-4 md:mt-0">
+              <h2 className="text-lg font-bold mb-1 text-slate-700">Tablet / Handy verbinden</h2>
+              <p className="text-slate-500 text-xs mb-5">Scanne den Code im WLAN BenSim-Audio</p>
+
+              {serverUrl ? (
+                <div className="bg-white p-3.5 rounded-2xl shadow-sm border border-slate-200 mb-5">
+                  <QRCode value={serverUrl} size={168} className="rounded" />
+                </div>
+              ) : (
+                <div className="w-[196px] h-[196px] bg-slate-200 rounded-2xl mb-5 animate-pulse" />
+              )}
+
+              <div className="w-full bg-white p-2.5 rounded-lg border border-slate-200 flex items-center justify-between shadow-sm">
+                <span className="text-slate-500 text-[10px] uppercase tracking-wider font-bold">
+                  Netzwerk IP
+                </span>
+                <span className="font-mono text-xs text-indigo-600 font-bold">
+                  {serverUrl || 'Lade...'}
+                </span>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+```
+
 ## File: frontend/src/components/RoomControl.tsx
 ```typescript
-import { useState, useEffect, useCallback } from 'react';
-import type { AppMode, ClientRole, InstructorRole, MixerState, TalkbackRoute } from '../types/audio';
-import { VerticalFader } from './VerticalFader';
+import { useState, useEffect } from 'react';
+import type { AppMode, ClientRole, InstructorNames, MixerState } from '../types/audio';
+import { RoomMasterPanel } from './RoomMasterPanel';
+import { TalkbackPanel } from './TalkbackPanel';
 
 interface RoomControlProps {
   mode: AppMode;
   role: ClientRole;
   mixerState: MixerState | null;
+  instructorNames: InstructorNames;
   onAudioUpdate: (update: any) => void;
 }
 
-const MASTER_OUTPUTS = [
-  { id: 'out_vog', defaultLabel: 'Voice of God' },
-  { id: 'out_pat1', defaultLabel: 'Patient 1' },
-  { id: 'out_pat2', defaultLabel: 'Patient 2' },
-  { id: 'out_sound', defaultLabel: 'Soundboard' },
-];
-
-const TALKBACK_TILES: { id: TalkbackRoute; targetLabelId?: string; defaultLabel: string; cardBg: string }[] = [
-  { id: 'vog', targetLabelId: 'out_vog', defaultLabel: 'Voice of God', cardBg: 'bg-purple-50/70 border-purple-200' },
-  { id: 'pat1', targetLabelId: 'out_pat1', defaultLabel: 'Patient 1', cardBg: 'bg-emerald-50/70 border-emerald-200' },
-  { id: 'pat2', targetLabelId: 'out_pat2', defaultLabel: 'Patient 2', cardBg: 'bg-teal-50/70 border-teal-200' },
-  { id: 'room', defaultLabel: 'Raum-Intercom', cardBg: 'bg-amber-50/70 border-amber-200' },
-];
-
-const REGIE_MIC_BUTTONS: {
-  role: InstructorRole;
-  label: string;
-  idle: string;
-  active: string;
-}[] = [
-  {
-    role: 'instructor-1',
-    label: 'I1',
-    idle: 'bg-white border-blue-300 text-blue-700 hover:bg-blue-50',
-    active: 'bg-blue-600 border-blue-700 text-white shadow-inner scale-[0.97]',
-  },
-  {
-    role: 'instructor-2',
-    label: 'I2',
-    idle: 'bg-white border-emerald-300 text-emerald-700 hover:bg-emerald-50',
-    active: 'bg-emerald-600 border-emerald-700 text-white shadow-inner scale-[0.97]',
-  },
-  {
-    role: 'instructor-3',
-    label: 'I3',
-    idle: 'bg-white border-amber-300 text-amber-700 hover:bg-amber-50',
-    active: 'bg-amber-500 border-amber-600 text-white shadow-inner scale-[0.97]',
-  },
-];
-
-const TABLET_PTT_STYLES: Record<TalkbackRoute, { idle: string; active: string }> = {
-  vog: {
-    idle: 'bg-purple-50 border-purple-200 text-purple-800 hover:bg-purple-100',
-    active: 'bg-purple-600 border-purple-700 text-white shadow-inner scale-[0.98]',
-  },
-  pat1: {
-    idle: 'bg-emerald-50 border-emerald-200 text-emerald-800 hover:bg-emerald-100',
-    active: 'bg-emerald-500 border-emerald-600 text-white shadow-inner scale-[0.98]',
-  },
-  pat2: {
-    idle: 'bg-teal-50 border-teal-200 text-teal-800 hover:bg-teal-100',
-    active: 'bg-teal-500 border-teal-600 text-white shadow-inner scale-[0.98]',
-  },
-  room: {
-    idle: 'bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100',
-    active: 'bg-amber-500 border-amber-600 text-white shadow-inner scale-[0.98]',
-  },
-};
-
-export function RoomControl({ mode, role, mixerState, onAudioUpdate }: RoomControlProps) {
+export function RoomControl({
+  mode,
+  role,
+  mixerState,
+  instructorNames,
+  onAudioUpdate,
+}: RoomControlProps) {
   const [labels, setLabels] = useState<Record<string, string>>({});
-  const [activePttKeys, setActivePttKeys] = useState<Record<string, boolean>>({});
-  // Im Regie-Modus: Umschalter zwischen Einzel-PTT ([I1][I2][I3]) und Offen-Modus (alle Mics auf 1 Ziel)
-  const [talkbackMode, setTalkbackMode] = useState<'ptt' | 'latch'>('ptt');
 
   useEffect(() => {
     const savedLabels = localStorage.getItem('bensim_labels_room');
@@ -1188,625 +1777,24 @@ export function RoomControl({ mode, role, mixerState, onAudioUpdate }: RoomContr
     localStorage.setItem('bensim_labels_room', JSON.stringify(newLabels));
   };
 
-  const handleVolumeChange = (id: string, value: number) => {
-    onAudioUpdate({ payload: { target: 'master', id, property: 'volume', value } });
-  };
-
-  const toggleMute = (id: string, currentMuted: boolean) => {
-    onAudioUpdate({ payload: { target: 'master', id, property: 'mute', value: !currentMuted } });
-  };
-
-  const handlePttStart = useCallback(
-    (routeId: TalkbackRoute, targetRole: InstructorRole) => {
-      const key = `${routeId}:${targetRole}`;
-      setActivePttKeys((prev) => ({ ...prev, [key]: true }));
-      onAudioUpdate({
-        payload: { target: 'talkback', targetRole, route: routeId, active: true },
-      });
-    },
-    [onAudioUpdate]
-  );
-
-  const handlePttStop = useCallback(
-    (routeId: TalkbackRoute, targetRole: InstructorRole) => {
-      const key = `${routeId}:${targetRole}`;
-      setActivePttKeys((prev) => {
-        if (!prev[key]) return prev;
-        onAudioUpdate({
-          payload: { target: 'talkback', targetRole, route: routeId, active: false },
-        });
-        return { ...prev, [key]: false };
-      });
-    },
-    [onAudioUpdate]
-  );
-
-  const handleLatchToggle = (routeId: TalkbackRoute | null) => {
-    onAudioUpdate({
-      payload: { target: 'talkback_latch', route: routeId },
-    });
-  };
-
-  const activeLatchRoute = mixerState?.latchRoute ?? null;
-
   return (
     <div className="flex gap-1.5 h-full">
-      {/* ZONE B: Master Outputs (38% Breite) */}
-      <div className="bg-white rounded-lg shadow-sm border border-slate-200 p-2 w-[38%] flex flex-col min-h-0">
-        <h2 className="text-[11px] font-bold text-slate-500 tracking-wide uppercase mb-1.5 shrink-0 leading-none">
-          <span className="text-emerald-500 mr-1">■</span> Zone B: Raum-Ausgabe
-        </h2>
-
-        <div className="grid grid-cols-4 gap-1.5 flex-1 min-h-0">
-          {MASTER_OUTPUTS.map((out) => {
-            const mState = mixerState?.roomMasters[out.id] || { volume: 0, mute: false };
-
-            return (
-              <div
-                key={out.id}
-                className="flex flex-col items-center bg-slate-50/50 border border-slate-200 rounded-lg p-1.5 h-full min-h-0"
-              >
-                <div className="w-full text-center mb-1 shrink-0">
-                  <div className="text-[11px] font-black text-slate-800 uppercase tracking-tight leading-tight truncate">
-                    {out.defaultLabel}
-                  </div>
-                  <input
-                    type="text"
-                    value={labels[out.id] || ''}
-                    onChange={(e) => handleLabelChange(out.id, e.target.value)}
-                    placeholder="Ziel?"
-                    className="w-full text-[10px] text-center bg-white border border-slate-200 rounded mt-0.5 px-1 py-0.5 focus:outline-none focus:border-emerald-400 focus:ring-1 focus:ring-emerald-400 placeholder:text-slate-300 font-bold text-slate-700"
-                  />
-                </div>
-
-                <div className="flex-1 w-full min-h-0">
-                  <VerticalFader
-                    value={mState.volume}
-                    onChange={(val) => handleVolumeChange(out.id, val)}
-                    isMuted={mState.mute}
-                    accentColor="emerald"
-                    ariaLabel={`${out.defaultLabel} Lautstärke`}
-                  />
-                </div>
-
-                <button
-                  onClick={() => toggleMute(out.id, mState.mute)}
-                  className={`w-full text-[11px] font-black py-1.5 rounded-md border transition-colors shrink-0 mt-1.5 ${
-                    mState.mute
-                      ? 'bg-red-100 text-red-700 border-red-400 shadow-inner'
-                      : 'bg-slate-100 border-slate-200 text-slate-600 hover:bg-slate-200'
-                  }`}
-                >
-                  MUTE
-                </button>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* ZONE C: Talkback Matrix (62% Breite) */}
-      <div className="bg-white rounded-lg shadow-sm border border-slate-200 p-2 w-[62%] flex flex-col min-h-0">
-        <div className="flex items-center justify-between mb-1.5 shrink-0 gap-2">
-          <h2 className="text-[11px] font-bold text-slate-500 tracking-wide uppercase leading-none flex items-center gap-1">
-            <span>🎙️</span> Zone C: Talkback
-          </h2>
-
-          {/* Modus-Umschalter nur im Regie-Modus */}
-          {mode === 'regie' && (
-            <div className="flex items-center gap-1.5">
-              {activeLatchRoute && (
-                <button
-                  onClick={() => handleLatchToggle(null)}
-                  className="px-2 py-0.5 rounded bg-red-600 hover:bg-red-700 text-white text-[10px] font-black uppercase tracking-wider animate-pulse"
-                >
-                  ✕ Alle Mics zu
-                </button>
-              )}
-              <div className="flex items-center bg-slate-100 p-0.5 rounded-md border border-slate-200">
-                <button
-                  onClick={() => setTalkbackMode('ptt')}
-                  className={`px-2 py-0.5 rounded text-[10px] font-black transition-colors ${
-                    talkbackMode === 'ptt'
-                      ? 'bg-white text-slate-800 shadow-sm'
-                      : 'text-slate-500 hover:text-slate-700'
-                  }`}
-                >
-                  Einzel-PTT
-                </button>
-                <button
-                  onClick={() => setTalkbackMode('latch')}
-                  className={`px-2 py-0.5 rounded text-[10px] font-black transition-colors ${
-                    talkbackMode === 'latch'
-                      ? 'bg-red-600 text-white shadow-sm'
-                      : 'text-slate-500 hover:text-slate-700'
-                  }`}
-                >
-                  Offen (Alle Mics)
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* REGIE-MODUS: Einzel-PTT ([I1][I2][I3]) ODER Offen-Modus (Latch) */}
-        {mode === 'regie' ? (
-          talkbackMode === 'ptt' ? (
-            <div className="grid grid-cols-2 gap-2 flex-1 min-h-0">
-              {TALKBACK_TILES.map((tile) => {
-                const title =
-                  (tile.targetLabelId && labels[tile.targetLabelId]) || tile.defaultLabel;
-                return (
-                  <div
-                    key={tile.id}
-                    className={`rounded-xl border-2 p-2 flex flex-col justify-between gap-1.5 min-h-0 ${tile.cardBg}`}
-                  >
-                    <div className="text-sm font-black text-slate-800 tracking-tight leading-none text-center truncate">
-                      {title}
-                    </div>
-                    <div className="grid grid-cols-3 gap-1.5 flex-1 min-h-0">
-                      {REGIE_MIC_BUTTONS.map((mic) => {
-                        const isActive = Boolean(activePttKeys[`${tile.id}:${mic.role}`]);
-                        return (
-                          <button
-                            key={mic.role}
-                            onPointerDown={(e) => {
-                              e.currentTarget.setPointerCapture(e.pointerId);
-                              handlePttStart(tile.id, mic.role);
-                            }}
-                            onPointerUp={() => handlePttStop(tile.id, mic.role)}
-                            onPointerCancel={() => handlePttStop(tile.id, mic.role)}
-                            className={`rounded-lg border-2 font-black text-base transition-all duration-75 select-none touch-none flex items-center justify-center ${
-                              isActive ? mic.active : mic.idle
-                            }`}
-                          >
-                            {mic.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="grid grid-cols-2 gap-2 flex-1 min-h-0">
-              {TALKBACK_TILES.map((tile) => {
-                const title =
-                  (tile.targetLabelId && labels[tile.targetLabelId]) || tile.defaultLabel;
-                const isOpen = activeLatchRoute === tile.id;
-
-                return (
-                  <button
-                    key={tile.id}
-                    onClick={() => handleLatchToggle(tile.id)}
-                    className={`rounded-xl border-2 flex flex-col items-center justify-center transition-all select-none px-2 ${
-                      isOpen
-                        ? 'bg-red-600 border-red-700 text-white shadow-inner ring-2 ring-red-300'
-                        : `${tile.cardBg} text-slate-800 hover:brightness-95`
-                    }`}
-                  >
-                    <div className="text-lg font-black tracking-tight">{title}</div>
-                    <div
-                      className={`text-[10px] mt-1 font-black uppercase tracking-wider px-2 py-0.5 rounded-full ${
-                        isOpen ? 'bg-black/20 text-white' : 'text-slate-500'
-                      }`}
-                    >
-                      {isOpen ? '● Alle Mics offen' : 'Klicken zum Öffnen'}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          )
-        ) : (
-          /* TABLET-MODUS: Klassische 4 große PTT-Flächen für die eigene Rolle */
-          <div className="grid grid-cols-2 gap-2 flex-1 min-h-0">
-            {TALKBACK_TILES.map((tile) => {
-              const myRole = role as InstructorRole;
-              const isActive = Boolean(activePttKeys[`${tile.id}:${myRole}`]);
-              const style = TABLET_PTT_STYLES[tile.id];
-              const title =
-                (tile.targetLabelId && labels[tile.targetLabelId]) || tile.defaultLabel;
-
-              return (
-                <button
-                  key={tile.id}
-                  onPointerDown={(e) => {
-                    e.currentTarget.setPointerCapture(e.pointerId);
-                    handlePttStart(tile.id, myRole);
-                  }}
-                  onPointerUp={() => handlePttStop(tile.id, myRole)}
-                  onPointerCancel={() => handlePttStop(tile.id, myRole)}
-                  className={`flex flex-col items-center justify-center rounded-xl border-2 transition-all duration-75 select-none touch-none px-2 ${
-                    isActive ? style.active : style.idle
-                  }`}
-                >
-                  <div className="text-lg md:text-xl font-black tracking-tight">{title}</div>
-                  {isActive && (
-                    <div className="text-[10px] mt-1 font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-black/20 text-white">
-                      ● Auf Sendung
-                    </div>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </div>
+      <RoomMasterPanel
+        mixerState={mixerState}
+        labels={labels}
+        onLabelChange={handleLabelChange}
+        onAudioUpdate={onAudioUpdate}
+      />
+      <TalkbackPanel
+        mode={mode}
+        role={role}
+        mixerState={mixerState}
+        instructorNames={instructorNames}
+        labels={labels}
+        onAudioUpdate={onAudioUpdate}
+      />
     </div>
   );
-}
-```
-
-## File: frontend/src/components/TalkbackMatrix.tsx
-```typescript
-import { useState, useCallback } from 'react';
-
-interface TalkbackMatrixProps {
-  onAudioUpdate: (update: any) => void;
-}
-
-const DESTINATIONS = [
-  { id: 'vog', label: 'Voice of God' },
-  { id: 'room', label: 'Raumklang' },
-  { id: 'tn', label: 'Alle TN (IEM)' },
-];
-
-export function TalkbackMatrix({ onAudioUpdate }: TalkbackMatrixProps) {
-  const [activeRoutes, setActiveRoutes] = useState<Record<string, boolean>>({});
-
-  const handlePressIn = useCallback((route: string) => {
-    setActiveRoutes(prev => ({ ...prev, [route]: true }));
-    onAudioUpdate({
-      payload: { target: 'talkback', route, active: true }
-    });
-  }, [onAudioUpdate]);
-
-  const handlePressOut = useCallback((route: string) => {
-    setActiveRoutes(prev => {
-      if (!prev[route]) return prev;
-      
-      onAudioUpdate({
-        payload: { target: 'talkback', route, active: false }
-      });
-      return { ...prev, [route]: false };
-    });
-  }, [onAudioUpdate]);
-
-  return (
-    <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
-      <h2 className="text-lg font-semibold text-slate-800 mb-4 flex items-center gap-2">
-        <span>🎙️</span> Talkback Matrix
-      </h2>
-      <div className="flex gap-4">
-        {DESTINATIONS.map(dest => (
-          <button
-            key={dest.id}
-            onPointerDown={() => handlePressIn(dest.id)}
-            onPointerUp={() => handlePressOut(dest.id)}
-            onPointerLeave={() => handlePressOut(dest.id)}
-            className={`flex-1 py-8 rounded-lg border-2 transition-all duration-75 select-none touch-none ${
-              activeRoutes[dest.id]
-                ? 'bg-indigo-50 border-indigo-300 text-indigo-900 shadow-inner scale-[0.98]'
-                : 'bg-slate-50 border-slate-200 text-slate-600 shadow hover:bg-slate-100'
-            }`}
-          >
-            <div className="text-xl font-bold">{dest.label}</div>
-            <div className="text-sm mt-2 opacity-70 font-medium">
-              {activeRoutes[dest.id] ? 'AUF SENDUNG' : 'Drücken & Halten'}
-            </div>
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-```
-
-## File: frontend/src/components/Header.tsx
-```typescript
-import { useState, useEffect } from 'react';
-import type { AppMode, ClientRole, RegieFocus } from '../types/audio';
-import { ROLES } from '../utils/constants';
-
-interface HeaderProps {
-  role: ClientRole;
-  mode: AppMode;
-  regieFocus: RegieFocus;
-  onChangeRegieFocus: (focus: RegieFocus) => void;
-  isConnected?: boolean;
-  onClaimVideoMaster?: () => void;
-  onExitSession: () => void;
-}
-
-const FOCUS_OPTIONS: {
-  id: RegieFocus;
-  label: string;
-  activeClass: string;
-}[] = [
-  { id: 'all', label: 'ALLE', activeClass: 'bg-indigo-600 text-white border-indigo-700 shadow-sm' },
-  { id: 'instructor-1', label: 'I1', activeClass: 'bg-blue-600 text-white border-blue-700 shadow-sm' },
-  { id: 'instructor-2', label: 'I2', activeClass: 'bg-emerald-600 text-white border-emerald-700 shadow-sm' },
-  { id: 'instructor-3', label: 'I3', activeClass: 'bg-amber-500 text-white border-amber-600 shadow-sm' },
-];
-
-export function Header({
-  role,
-  mode,
-  regieFocus,
-  onChangeRegieFocus,
-  isConnected = false,
-  onClaimVideoMaster,
-  onExitSession,
-}: HeaderProps) {
-  const roleLabel =
-    mode === 'regie'
-      ? 'Regie-Cockpit'
-      : ROLES.find((r) => r.id === role)?.label || 'Unbekannt';
-
-  const [isFullscreen, setIsFullscreen] = useState(false);
-
-  const toggleFullscreen = async () => {
-    if (!document.fullscreenElement) {
-      try {
-        await document.documentElement.requestFullscreen();
-      } catch (err) {
-        console.error('Vollbild fehlgeschlagen:', err);
-      }
-    } else if (document.exitFullscreen) {
-      await document.exitFullscreen();
-    }
-  };
-
-  useEffect(() => {
-    const handleFullscreenChange = () => {
-      setIsFullscreen(!!document.fullscreenElement);
-    };
-    document.addEventListener('fullscreenchange', handleFullscreenChange);
-    return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
-  }, []);
-
-  return (
-    <header className="flex justify-between items-center bg-white px-3 py-1 rounded-lg shadow-sm border border-slate-200 shrink-0 gap-2">
-      {/* LINKS: Titel & Status */}
-      <div className="flex items-center gap-2.5 shrink-0">
-        <h1 className="text-base font-black tracking-tight text-slate-800">BenSim Soundboard</h1>
-        <div className="h-3.5 w-px bg-slate-200 hidden sm:block" />
-        <div className="flex items-center gap-1.5">
-          <div className={`w-2 h-2 rounded-full ${isConnected ? 'bg-emerald-500' : 'bg-red-500'}`} />
-          <p className="text-[11px] text-slate-500 font-bold uppercase tracking-wider">
-            {isConnected ? 'Online' : 'Offline'}
-          </p>
-        </div>
-      </div>
-
-      {/* MITTE (nur Regie-Modus): 4-fach-Umschalter für Zone A */}
-      {mode === 'regie' && (
-        <div className="flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg border border-slate-200">
-          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-1.5 hidden md:inline">
-            In-Ear:
-          </span>
-          {FOCUS_OPTIONS.map((opt) => {
-            const isActive = regieFocus === opt.id;
-            return (
-              <button
-                key={opt.id}
-                onClick={() => onChangeRegieFocus(opt.id)}
-                className={`px-2.5 py-1 rounded-md text-[11px] font-black border transition-all ${
-                  isActive
-                    ? opt.activeClass
-                    : 'bg-transparent text-slate-600 border-transparent hover:bg-white hover:text-slate-900'
-                }`}
-              >
-                {opt.label}
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      {/* RECHTS: Vollbild, Video-Sync, Rolle / Wechseln */}
-      <div className="flex items-center gap-1.5 shrink-0">
-        <button
-          onClick={toggleFullscreen}
-          className="p-1 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-md transition-all border border-transparent hover:border-slate-200"
-          title={isFullscreen ? 'Vollbild beenden' : 'Vollbild aktivieren'}
-        >
-          {isFullscreen ? (
-            <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/></svg>
-          ) : (
-            <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
-          )}
-        </button>
-
-        {onClaimVideoMaster && (
-          <button
-            onClick={onClaimVideoMaster}
-            className="px-2 py-1 bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-800 rounded-md text-[11px] font-bold transition-colors border border-slate-200 flex items-center gap-1"
-            title="Video-Ton (Main Mix) übernehmen"
-          >
-            🎥 Video Sync
-          </button>
-        )}
-
-        <button
-          onClick={onExitSession}
-          title="Zurück zur Rollenauswahl"
-          className="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-md text-[11px] font-bold border border-blue-200 uppercase tracking-wider transition-colors"
-        >
-          {roleLabel}
-        </button>
-      </div>
-    </header>
-  );
-}
-```
-
-## File: frontend/src/components/MonitoringChannel.tsx
-```typescript
-import { useState, useEffect } from 'react';
-
-interface MonitoringChannelProps {
-  label: string;
-  volume: number;
-  isMuted: boolean;
-  isSolo: boolean;
-  onVolumeChange: (val: number) => void;
-  onToggleMute: () => void;
-  onToggleSolo: () => void;
-}
-
-export function MonitoringChannel({
-  label,
-  volume,
-  isMuted,
-  isSolo,
-  onVolumeChange,
-  onToggleMute,
-  onToggleSolo,
-}: MonitoringChannelProps) {
-  
-  // Das "Klebeband" nutzt den LocalStorage, damit die Namen beim Neuladen bleiben
-  const [tapeLabel, setTapeLabel] = useState(() => {
-    return localStorage.getItem(`tape-${label}`) || '';
-  });
-
-  useEffect(() => {
-    localStorage.setItem(`tape-${label}`, tapeLabel);
-  }, [tapeLabel, label]);
-
-  return (
-    <div className="flex flex-col items-center bg-white border border-slate-200 rounded-2xl p-3 shadow-sm w-full min-w-[80px] max-w-[120px] mx-auto">
-      <div className="text-slate-800 font-bold mb-4 text-sm md:text-base tracking-wide">{label}</div>
-      
-      <div className="h-40 w-full flex items-center justify-center relative mb-6">
-        <input 
-          type="range" 
-          min="0" 
-          max="100" 
-          value={volume}
-          onChange={(e) => onVolumeChange(Number(e.target.value))}
-          className="w-40 h-8 -rotate-90 absolute cursor-pointer accent-slate-600 bg-slate-100 rounded-full appearance-none"
-        />
-      </div>
-
-      <div className="flex flex-col gap-2 w-full mt-auto">
-        <button 
-          onClick={onToggleMute}
-          className={`min-h-12 md:min-h-14 rounded-xl font-bold text-sm md:text-base transition-all ${
-            isMuted 
-              ? 'bg-red-100 text-red-700 border-2 border-red-200' 
-              : 'bg-slate-50 text-slate-500 hover:bg-slate-100 border-2 border-transparent'
-          }`}
-        >
-          MUTE
-        </button>
-        
-        <button 
-          onClick={onToggleSolo}
-          className={`min-h-12 md:min-h-14 rounded-xl font-bold text-sm md:text-base transition-all ${
-            isSolo 
-              ? 'bg-indigo-50 text-indigo-700 border-2 border-indigo-200' 
-              : 'bg-slate-50 text-slate-500 hover:bg-slate-100 border-2 border-transparent'
-          }`}
-        >
-          SOLO
-        </button>
-      </div>
-
-      {/* Das analoge Klebeband */}
-      <div className="w-full mt-3 pt-3 border-t border-slate-100">
-        <input
-          type="text"
-          value={tapeLabel}
-          onChange={(e) => setTapeLabel(e.target.value)}
-          placeholder="Wer?"
-          maxLength={12}
-          className="w-full bg-[#fef08a] text-slate-800 font-mono text-center text-xs md:text-sm font-bold py-1 px-1 shadow-sm outline-none focus:ring-2 focus:ring-amber-500 placeholder:text-amber-700/40"
-          style={{ transform: 'rotate(-1deg)' }}
-        />
-      </div>
-    </div>
-  );
-}
-```
-
-## File: frontend/src/hooks/useOscConnection.ts
-```typescript
-import { useState, useEffect, useRef, useCallback } from 'react';
-import type { ClientRole, MixerState } from '../types/audio';
-
-export function useOscConnection(role: ClientRole | null) {
-  const [isConnected, setIsConnected] = useState(false);
-  const [mixerState, setMixerState] = useState<MixerState | null>(null);
-  const [videoMaster, setVideoMaster] = useState<string | null>(null);
-  const wsRef = useRef<WebSocket | null>(null);
-
-  useEffect(() => {
-    if (!role) {
-      return;
-    }
-
-    const wsUrl = `ws://${window.location.hostname}:8080`;
-    const ws = new WebSocket(wsUrl);
-    wsRef.current = ws;
-
-    ws.onopen = () => {
-      setIsConnected(true);
-      ws.send(JSON.stringify({ type: 'REGISTER_ROLE', role }));
-    };
-
-    ws.onmessage = (event) => {
-      try {
-        const data = JSON.parse(event.data);
-        if (data.type === 'STATE_SYNC' && data.state) {
-          setMixerState(data.state);
-          if (data.videoMaster !== undefined) {
-            setVideoMaster(data.videoMaster);
-          }
-        } else if (data.type === 'VIDEO_MASTER_UPDATE') {
-          setVideoMaster(data.masterRole || null);
-        }
-      } catch (err) {
-        console.error('Fehler beim Parsen der WebSocket-Nachricht:', err);
-      }
-    };
-
-    ws.onclose = () => {
-      setIsConnected(false);
-    };
-
-    return () => {
-      if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
-        ws.close();
-      }
-    };
-  }, [role]);
-
-  const sendAudioUpdate = useCallback((update: any) => {
-    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-      wsRef.current.send(JSON.stringify({ type: 'AUDIO_UPDATE', ...update }));
-    }
-  }, []);
-
-  const claimVideoMaster = useCallback(
-    (explicitRole?: string) => {
-      const targetRole = explicitRole || role;
-      if (targetRole && wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-        wsRef.current.send(JSON.stringify({ type: 'CLAIM_VIDEO_MASTER', role: targetRole }));
-      }
-    },
-    [role]
-  );
-
-  return {
-    isConnected,
-    mixerState,
-    videoMaster,
-    sendAudioUpdate,
-    claimVideoMaster,
-  };
 }
 ```
 
@@ -1878,6 +1866,264 @@ function initOscClient() {
 module.exports = { initOscClient };
 ```
 
+## File: frontend/src/components/Header.tsx
+```typescript
+import { useState, useEffect } from 'react';
+import type {
+  AppMode,
+  ClientRole,
+  InstructorNames,
+  InstructorRole,
+  RegieFocus,
+} from '../types/audio';
+import { DEFAULT_INSTRUCTOR_NAMES } from '../utils/constants';
+import { TeamNamePopover } from './TeamNamePopover';
+
+interface HeaderProps {
+  role: ClientRole;
+  mode: AppMode;
+  regieFocus: RegieFocus;
+  onChangeRegieFocus: (focus: RegieFocus) => void;
+  instructorNames: InstructorNames;
+  onUpdateInstructorName: (role: InstructorRole, name: string) => void;
+  isConnected?: boolean;
+  onClaimVideoMaster?: () => void;
+  onExitSession: () => void;
+}
+
+const FOCUS_OPTIONS: { id: RegieFocus; dot?: string; activeClass: string }[] = [
+  { id: 'all', activeClass: 'bg-indigo-600 text-white border-indigo-700 shadow-sm' },
+  { id: 'instructor-1', dot: 'bg-blue-600', activeClass: 'bg-blue-600 text-white border-blue-700 shadow-sm' },
+  { id: 'instructor-2', dot: 'bg-emerald-600', activeClass: 'bg-emerald-600 text-white border-emerald-700 shadow-sm' },
+  { id: 'instructor-3', dot: 'bg-amber-500', activeClass: 'bg-amber-500 text-white border-amber-600 shadow-sm' },
+];
+
+export function Header({
+  role,
+  mode,
+  regieFocus,
+  onChangeRegieFocus,
+  instructorNames,
+  onUpdateInstructorName,
+  isConnected = false,
+  onClaimVideoMaster,
+  onExitSession,
+}: HeaderProps) {
+  const roleLabel =
+    mode === 'regie'
+      ? 'Regie-Cockpit'
+      : instructorNames[role as InstructorRole] ||
+        DEFAULT_INSTRUCTOR_NAMES[role as InstructorRole] ||
+        'Unbekannt';
+
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  const toggleFullscreen = async () => {
+    if (!document.fullscreenElement) {
+      try {
+        await document.documentElement.requestFullscreen();
+      } catch (err) {
+        console.error('Vollbild fehlgeschlagen:', err);
+      }
+    } else if (document.exitFullscreen) {
+      await document.exitFullscreen();
+    }
+  };
+
+  useEffect(() => {
+    const handleFullscreenChange = () => {
+      setIsFullscreen(!!document.fullscreenElement);
+    };
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
+  }, []);
+
+  return (
+    <header className="relative flex justify-between items-center bg-white px-3 py-1.5 rounded-lg shadow-sm border border-slate-300 shrink-0 gap-2">
+      {/* LINKS: Titel & Status */}
+      <div className="flex items-center gap-2.5 shrink-0">
+        <h1 className="text-base font-black tracking-tight text-slate-900">BenSim Soundboard</h1>
+        <div className="h-4 w-px bg-slate-300 hidden sm:block" />
+        <div className="flex items-center gap-1.5">
+          <div className={`w-2.5 h-2.5 rounded-full ${isConnected ? 'bg-emerald-500' : 'bg-red-600'}`} />
+          <p
+            className={`text-xs font-extrabold uppercase tracking-wider ${
+              isConnected ? 'text-emerald-700' : 'text-red-700'
+            }`}
+          >
+            {isConnected ? 'Online' : 'Offline'}
+          </p>
+        </div>
+      </div>
+
+      {/* MITTE (nur Regie-Modus): 4-fach-Umschalter für Zone A */}
+      {mode === 'regie' && (
+        <div className="flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg border border-slate-300">
+          <span className="text-[11px] font-extrabold text-slate-600 uppercase tracking-wider px-2 hidden xl:inline">
+            In-Ear:
+          </span>
+          {FOCUS_OPTIONS.map((opt) => {
+            const isActive = regieFocus === opt.id;
+            const label =
+              opt.id === 'all'
+                ? 'ALLE'
+                : instructorNames[opt.id] || DEFAULT_INSTRUCTOR_NAMES[opt.id];
+
+            return (
+              <button
+                key={opt.id}
+                onClick={() => onChangeRegieFocus(opt.id)}
+                className={`px-3 py-1 rounded-md text-xs font-black border transition-all max-w-[120px] flex items-center gap-1.5 ${
+                  isActive
+                    ? opt.activeClass
+                    : 'bg-white text-slate-800 border-slate-200 hover:border-slate-400 hover:bg-slate-50 shadow-sm'
+                }`}
+              >
+                {opt.dot && (
+                  <span
+                    className={`w-2 h-2 rounded-full shrink-0 ${
+                      isActive ? 'bg-white' : opt.dot
+                    }`}
+                  />
+                )}
+                <span className="truncate">{label}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* RECHTS: Vollbild, Team-Namen, Video-Sync, Rolle / Wechseln */}
+      <div className="flex items-center gap-1.5 shrink-0">
+        <button
+          onClick={toggleFullscreen}
+          className="p-1.5 text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-100 rounded-md transition-all border border-slate-300 shadow-sm"
+          title={isFullscreen ? 'Vollbild beenden' : 'Vollbild aktivieren'}
+        >
+          {isFullscreen ? (
+            <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/></svg>
+          ) : (
+            <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+          )}
+        </button>
+
+        {mode === 'regie' && (
+          <TeamNamePopover
+            instructorNames={instructorNames}
+            onUpdateInstructorName={onUpdateInstructorName}
+          />
+        )}
+
+        {onClaimVideoMaster && (
+          <button
+            onClick={onClaimVideoMaster}
+            className="px-2.5 py-1 bg-white text-slate-800 hover:bg-slate-100 rounded-md text-xs font-extrabold transition-colors border border-slate-300 shadow-sm flex items-center gap-1"
+            title="Video-Ton (Main Mix) übernehmen"
+          >
+            🎥 Video Sync
+          </button>
+        )}
+
+        <button
+          onClick={onExitSession}
+          title="Zurück zur Rollenauswahl"
+          className="px-3 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 rounded-md text-xs font-black border border-indigo-300 uppercase tracking-wider transition-colors max-w-[140px] truncate shadow-sm"
+        >
+          {roleLabel}
+        </button>
+      </div>
+    </header>
+  );
+}
+```
+
+## File: frontend/src/hooks/useOscConnection.ts
+```typescript
+import { useState, useEffect, useRef, useCallback } from 'react';
+import type { ClientRole, InstructorRole, MixerState } from '../types/audio';
+
+export function useOscConnection(role: ClientRole | null) {
+  const [isConnected, setIsConnected] = useState(false);
+  const [mixerState, setMixerState] = useState<MixerState | null>(null);
+  const [videoMaster, setVideoMaster] = useState<string | null>(null);
+  const wsRef = useRef<WebSocket | null>(null);
+
+  useEffect(() => {
+    if (!role) {
+      return;
+    }
+
+    const wsUrl = `ws://${window.location.hostname}:8080`;
+    const ws = new WebSocket(wsUrl);
+    wsRef.current = ws;
+
+    ws.onopen = () => {
+      setIsConnected(true);
+      ws.send(JSON.stringify({ type: 'REGISTER_ROLE', role }));
+    };
+
+    ws.onmessage = (event) => {
+      try {
+        const data = JSON.parse(event.data);
+        if (data.type === 'STATE_SYNC' && data.state) {
+          setMixerState(data.state);
+          if (data.videoMaster !== undefined) {
+            setVideoMaster(data.videoMaster);
+          }
+        } else if (data.type === 'VIDEO_MASTER_UPDATE') {
+          setVideoMaster(data.masterRole || null);
+        }
+      } catch (err) {
+        console.error('Fehler beim Parsen der WebSocket-Nachricht:', err);
+      }
+    };
+
+    ws.onclose = () => {
+      setIsConnected(false);
+    };
+
+    return () => {
+      if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
+        ws.close();
+      }
+    };
+  }, [role]);
+
+  const sendAudioUpdate = useCallback((update: any) => {
+    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({ type: 'AUDIO_UPDATE', ...update }));
+    }
+  }, []);
+
+  const updateInstructorName = useCallback((targetRole: InstructorRole, name: string) => {
+    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      wsRef.current.send(
+        JSON.stringify({ type: 'UPDATE_INSTRUCTOR_NAME', role: targetRole, name })
+      );
+    }
+  }, []);
+
+  const claimVideoMaster = useCallback(
+    (explicitRole?: string) => {
+      const targetRole = explicitRole || role;
+      if (targetRole && wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+        wsRef.current.send(JSON.stringify({ type: 'CLAIM_VIDEO_MASTER', role: targetRole }));
+      }
+    },
+    [role]
+  );
+
+  return {
+    isConnected,
+    mixerState,
+    videoMaster,
+    sendAudioUpdate,
+    updateInstructorName,
+    claimVideoMaster,
+  };
+}
+```
+
 ## File: backend/src/websocket/socketHandler.js
 ```javascript
 // backend/src/websocket/socketHandler.js
@@ -1945,12 +2191,20 @@ function setupWebSocket(ws, oscClient, wss) {
       if (data.type === 'REGISTER_ROLE') {
         connectedClients.set(ws, data.role);
         console.log(`✅ Registriert: ${data.role}. Aktive Clients: ${connectedClients.size}`);
-        // Sofort aktuellen Gesamtzustand an den neuen Client senden
         ws.send(JSON.stringify({
           type: 'STATE_SYNC',
           state: mixerState.getFullState(),
           videoMaster: currentVideoMaster,
         }));
+        return;
+      }
+
+      if (data.type === 'UPDATE_INSTRUCTOR_NAME') {
+        const updated = mixerState.updateInstructorName(data.role, data.name);
+        if (updated) {
+          console.log(`🏷️ Name aktualisiert [${data.role}]: ${updated[data.role]}`);
+          broadcastState(wss);
+        }
         return;
       }
 
@@ -1973,7 +2227,6 @@ function setupWebSocket(ws, oscClient, wss) {
         if (!clientRole) return;
 
         const { target, id, property, value, route, active, targetRole } = data.payload;
-        // Im Regie-Modus kann targetRole ('all' | 'instructor-1'..'instructor-3') explizit mitgegeben werden
         const effectiveRole = targetRole || clientRole;
 
         // -- ZONE A (MASTER): Gesamtlautstärke des In-Ear Busses --
@@ -2066,12 +2319,11 @@ function setupWebSocket(ws, oscClient, wss) {
           return;
         }
 
-        // -- ZONE C (OFFEN-MODUS / LATCH): ALLE MICS I1-I3 EXKLUSIV AUF EIN ZIEL --
+        // -- ZONE C (OFFEN-MODUS / LATCH): ALLE MICS EXKLUSIV AUF EIN ZIEL --
         if (target === 'talkback_latch') {
           const result = mixerState.toggleLatchRoute(route);
           if (!result) return;
 
-          // Vorheriges Ziel für alle 3 Instruktor-Mikrofone schließen
           if (result.previousRoute) {
             const prevBus = TALKBACK_DESTINATIONS[result.previousRoute];
             if (prevBus) {
@@ -2082,7 +2334,6 @@ function setupWebSocket(ws, oscClient, wss) {
             }
           }
 
-          // Neues Ziel für alle 3 Instruktor-Mikrofone öffnen
           if (result.activeRoute) {
             const nextBus = TALKBACK_DESTINATIONS[result.activeRoute];
             if (nextBus) {
@@ -2113,420 +2364,7 @@ function setupWebSocket(ws, oscClient, wss) {
   });
 }
 
-module.exports = { setupWebSocket };
-```
-
-## File: frontend/src/components/MonitoringBoard.tsx
-```typescript
-import { useState, useEffect } from 'react';
-import type { AppMode, ClientRole, InstructorRole, MixerState, RegieFocus } from '../types/audio';
-import { VerticalFader, type FaderAccent } from './VerticalFader';
-
-interface MonitoringBoardProps {
-  mode: AppMode;
-  role: ClientRole;
-  regieFocus: RegieFocus;
-  mixerState: MixerState | null;
-  onAudioUpdate: (update: any) => void;
-}
-
-const INPUT_CHANNELS = [
-  { id: 'tn1', label: 'TN 1' },
-  { id: 'tn2', label: 'TN 2' },
-  { id: 'tn3', label: 'TN 3' },
-  { id: 'tn4', label: 'TN 4' },
-  { id: 'tn5', label: 'TN 5' },
-  { id: 'tn6', label: 'TN 6' },
-  { id: 'tn7', label: 'TN 7' },
-  { id: 'tn8', label: 'TN 8' },
-  { id: 'raumL', label: 'Raum L' },
-  { id: 'raumR', label: 'Raum R' },
-];
-
-const MASTER_ROLES: { id: InstructorRole; short: string; accent: FaderAccent; badge: string }[] = [
-  { id: 'instructor-1', short: 'I1', accent: 'blue', badge: 'text-blue-700' },
-  { id: 'instructor-2', short: 'I2', accent: 'emerald', badge: 'text-emerald-700' },
-  { id: 'instructor-3', short: 'I3', accent: 'amber', badge: 'text-amber-700' },
-];
-
-const FOCUS_THEME: Record<
-  RegieFocus,
-  { border: string; accent: FaderAccent; dot: string; subtitle: string }
-> = {
-  all: {
-    border: 'border-indigo-200',
-    accent: 'indigo',
-    dot: 'text-indigo-500',
-    subtitle: 'Alle 3 Instruktoren synchron',
-  },
-  'instructor-1': {
-    border: 'border-blue-300',
-    accent: 'blue',
-    dot: 'text-blue-500',
-    subtitle: 'Einzel-Mix: Instruktor 1',
-  },
-  'instructor-2': {
-    border: 'border-emerald-300',
-    accent: 'emerald',
-    dot: 'text-emerald-500',
-    subtitle: 'Einzel-Mix: Instruktor 2',
-  },
-  'instructor-3': {
-    border: 'border-amber-300',
-    accent: 'amber',
-    dot: 'text-amber-500',
-    subtitle: 'Einzel-Mix: Instruktor 3',
-  },
-};
-
-export function MonitoringBoard({
-  mode,
-  role,
-  regieFocus,
-  mixerState,
-  onAudioUpdate,
-}: MonitoringBoardProps) {
-  const [labels, setLabels] = useState<Record<string, string>>({});
-
-  useEffect(() => {
-    const savedLabels = localStorage.getItem('bensim_labels_inear');
-    if (savedLabels) {
-      try {
-        setLabels(JSON.parse(savedLabels));
-      } catch (e) {}
-    }
-  }, []);
-
-  const handleLabelChange = (id: string, text: string) => {
-    const newLabels = { ...labels, [id]: text };
-    setLabels(newLabels);
-    localStorage.setItem('bensim_labels_inear', JSON.stringify(newLabels));
-  };
-
-  // Ziel-Rolle für Befehle (im Regie-Modus 'all' oder 'instructor-X', im Tablet-Modus die eigene Rolle)
-  const effectiveTargetRole: RegieFocus =
-    mode === 'regie' ? regieFocus : (role as InstructorRole);
-
-  // Welche Daten in den 10 Kanälen angezeigt werden (bei 'all' nehmen wir I1 als Referenz-Anzeige)
-  const displayInstructor: InstructorRole =
-    effectiveTargetRole === 'all' ? 'instructor-1' : effectiveTargetRole;
-
-  const activeMix = mixerState?.instructors[displayInstructor];
-  const theme = mode === 'regie' ? FOCUS_THEME[regieFocus] : FOCUS_THEME['instructor-1'];
-
-  const handleVolumeChange = (id: string, value: number) => {
-    onAudioUpdate({
-      payload: {
-        target: 'channel',
-        targetRole: effectiveTargetRole,
-        id,
-        property: 'volume',
-        value,
-      },
-    });
-  };
-
-  const toggleMute = (id: string, currentMuted: boolean) => {
-    onAudioUpdate({
-      payload: {
-        target: 'channel',
-        targetRole: effectiveTargetRole,
-        id,
-        property: 'mute',
-        value: !currentMuted,
-      },
-    });
-  };
-
-  const toggleSolo = (id: string, currentSolo: boolean) => {
-    onAudioUpdate({
-      payload: {
-        target: 'channel',
-        targetRole: effectiveTargetRole,
-        id,
-        property: 'solo',
-        value: !currentSolo,
-      },
-    });
-  };
-
-  const handleMasterVolume = (targetInstructor: InstructorRole, value: number) => {
-    onAudioUpdate({
-      payload: {
-        target: 'inear_master',
-        targetRole: targetInstructor,
-        property: 'volume',
-        value,
-      },
-    });
-  };
-
-  const handleMasterMute = (targetInstructor: InstructorRole, currentMuted: boolean) => {
-    onAudioUpdate({
-      payload: {
-        target: 'inear_master',
-        targetRole: targetInstructor,
-        property: 'mute',
-        value: !currentMuted,
-      },
-    });
-  };
-
-  const showTripleMaster = mode === 'regie' && regieFocus === 'all';
-
-  return (
-    <div
-      className={`bg-white rounded-lg shadow-sm border-2 p-2 h-full flex flex-col transition-colors ${
-        mode === 'regie' ? theme.border : 'border-slate-200'
-      }`}
-    >
-      <div className="flex items-center justify-between mb-1.5 shrink-0">
-        <h2 className="text-[11px] font-bold text-slate-500 tracking-wide uppercase leading-none">
-          <span className={`${theme.dot} mr-1`}>■</span> Zone A: Monitoring Mix —{' '}
-          <span className="text-slate-700">
-            {mode === 'regie' ? theme.subtitle : 'Dein In-Ear'}
-          </span>
-        </h2>
-      </div>
-
-      <div className="grid grid-cols-5 lg:grid-cols-11 gap-1.5 flex-1 min-h-0">
-        {INPUT_CHANNELS.map((ch) => {
-          const chState = activeMix?.channels[ch.id] || { volume: 0, mute: false, solo: false };
-
-          return (
-            <div
-              key={ch.id}
-              className={`flex flex-col items-center bg-slate-50/50 border rounded-lg p-1.5 h-full min-h-0 transition-colors ${
-                chState.solo ? 'border-amber-300 bg-amber-50/50' : 'border-slate-200'
-              }`}
-            >
-              <div className="w-full text-center mb-1 shrink-0">
-                <div className="text-xs font-black text-slate-800 tracking-tight leading-tight">
-                  {ch.label}
-                </div>
-                <input
-                  type="text"
-                  value={labels[ch.id] || ''}
-                  onChange={(e) => handleLabelChange(ch.id, e.target.value)}
-                  placeholder="Wer?"
-                  className="w-full text-[10px] text-center bg-white border border-slate-200 rounded mt-0.5 px-1 py-0.5 focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400 placeholder:text-slate-300 font-bold"
-                />
-              </div>
-
-              <div className="flex-1 w-full min-h-0">
-                <VerticalFader
-                  value={chState.volume}
-                  onChange={(val) => handleVolumeChange(ch.id, val)}
-                  isMuted={chState.mute}
-                  accentColor={theme.accent}
-                  ariaLabel={`${ch.label} Lautstärke`}
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-1 w-full shrink-0 mt-1.5">
-                <button
-                  onClick={() => toggleMute(ch.id, chState.mute)}
-                  title="Mute"
-                  className={`text-[11px] font-black py-1.5 rounded-md border transition-colors ${
-                    chState.mute
-                      ? 'bg-red-100 text-red-700 border-red-400 shadow-inner'
-                      : 'bg-slate-100 border-slate-200 text-slate-600 hover:bg-slate-200'
-                  }`}
-                >
-                  M
-                </button>
-                <button
-                  onClick={() => toggleSolo(ch.id, chState.solo)}
-                  title="Solo"
-                  className={`text-[11px] font-black py-1.5 rounded-md border transition-colors ${
-                    chState.solo
-                      ? 'bg-amber-100 text-amber-700 border-amber-400 shadow-inner'
-                      : 'bg-slate-100 border-slate-200 text-slate-600 hover:bg-slate-200'
-                  }`}
-                >
-                  S
-                </button>
-              </div>
-            </div>
-          );
-        })}
-
-        {/* --- SPALTE 11: 3-FACH-MASTER (Regie ALLE) ODER EINZEL-MASTER --- */}
-        {showTripleMaster ? (
-          <div className="flex flex-col bg-slate-100/80 border-2 border-slate-200 rounded-lg p-1.5 h-full min-h-0 ml-0.5 shadow-sm">
-            <div className="text-center mb-1 shrink-0">
-              <div className="text-[11px] font-black text-slate-800 tracking-tight leading-tight">
-                MASTER
-              </div>
-              <div className="text-[9px] font-bold text-slate-400 uppercase leading-tight">
-                Ohr I1–I3
-              </div>
-            </div>
-
-            <div className="grid grid-cols-3 gap-0.5 flex-1 min-h-0">
-              {MASTER_ROLES.map((m) => {
-                const mState = mixerState?.instructors[m.id]?.master || {
-                  volume: 75,
-                  mute: false,
-                };
-                return (
-                  <div key={m.id} className="flex flex-col items-center h-full min-h-0">
-                    <div className={`text-[10px] font-black leading-none mb-0.5 ${m.badge}`}>
-                      {m.short}
-                    </div>
-                    <div className="flex-1 w-full min-h-0">
-                      <VerticalFader
-                        value={mState.volume}
-                        onChange={(val) => handleMasterVolume(m.id, val)}
-                        isMuted={mState.mute}
-                        accentColor={m.accent}
-                        compact
-                        showValue={false}
-                        ariaLabel={`Master ${m.short}`}
-                      />
-                    </div>
-                    <button
-                      onClick={() => handleMasterMute(m.id, mState.mute)}
-                      title={`Mute ${m.short}`}
-                      className={`w-full text-[10px] font-black py-1 rounded border mt-1 transition-colors ${
-                        mState.mute
-                          ? 'bg-red-500 text-white border-red-600'
-                          : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-200'
-                      }`}
-                    >
-                      M
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        ) : (
-          <div className="flex flex-col items-center bg-slate-100/80 border-2 border-slate-200 rounded-lg p-1.5 h-full min-h-0 ml-0.5 shadow-sm">
-            <div className="w-full text-center mb-1 shrink-0">
-              <div className="text-xs font-black text-slate-800 tracking-tight leading-tight">
-                MASTER
-              </div>
-              <div className="w-full text-[10px] text-center mt-0.5 py-0.5 font-bold text-slate-400 uppercase leading-tight">
-                {displayInstructor === 'instructor-1'
-                  ? 'Ohr I1'
-                  : displayInstructor === 'instructor-2'
-                  ? 'Ohr I2'
-                  : 'Ohr I3'}
-              </div>
-            </div>
-
-            <div className="flex-1 w-full min-h-0">
-              <VerticalFader
-                value={activeMix?.master.volume ?? 75}
-                onChange={(val) => handleMasterVolume(displayInstructor, val)}
-                isMuted={activeMix?.master.mute ?? false}
-                accentColor="slate"
-                ariaLabel="In-Ear Master Lautstärke"
-              />
-            </div>
-
-            <div className="w-full shrink-0 mt-1.5">
-              <button
-                onClick={() =>
-                  handleMasterMute(displayInstructor, activeMix?.master.mute ?? false)
-                }
-                className={`w-full text-[11px] font-black py-1.5 rounded-md border transition-colors ${
-                  activeMix?.master.mute
-                    ? 'bg-red-500 text-white border-red-600 shadow-inner'
-                    : 'bg-slate-800 border-slate-900 text-white hover:bg-slate-700'
-                }`}
-              >
-                MUTE
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-```
-
-## File: frontend/src/App.tsx
-```typescript
-import { useState } from 'react';
-import type { ClientSession, InstructorRole, RegieFocus } from './types/audio';
-import { Header } from './components/Header';
-import { MonitoringBoard } from './components/MonitoringBoard';
-import { RoleSelector } from './components/RoleSelector';
-import { RoomControl } from './components/RoomControl';
-import { PocketTalkback } from './components/PocketTalkback';
-import { useOscConnection } from './hooks/useOscConnection';
-
-export default function App() {
-  const [session, setSession] = useState<ClientSession | null>(null);
-  const [regieFocus, setRegieFocus] = useState<RegieFocus>('all');
-
-  const { isConnected, mixerState, sendAudioUpdate, claimVideoMaster } = useOscConnection(
-    session?.role ?? null
-  );
-
-  if (!session) {
-    return <RoleSelector onSelectSession={setSession} />;
-  }
-
-  // Betriebsart 3: Handy / Pocket-PTT (nur 4 PTT-Buttons für das eigene Mikrofon)
-  if (session.mode === 'pocket-ptt') {
-    return (
-      <PocketTalkback
-        role={session.role as InstructorRole}
-        isConnected={isConnected}
-        onAudioUpdate={sendAudioUpdate}
-        onExit={() => setSession(null)}
-      />
-    );
-  }
-
-  // Betriebsart 1 (Regie-Cockpit) & Betriebsart 2 (Tablet Vollansicht)
-  return (
-    <div className="h-screen w-screen bg-slate-50 text-slate-800 p-1.5 flex flex-col font-sans select-none overflow-hidden gap-1.5">
-      <Header
-        role={session.role}
-        mode={session.mode}
-        regieFocus={regieFocus}
-        onChangeRegieFocus={setRegieFocus}
-        isConnected={isConnected}
-        onClaimVideoMaster={() =>
-          claimVideoMaster(
-            session.mode === 'regie'
-              ? regieFocus === 'all'
-                ? 'instructor-1'
-                : regieFocus
-              : session.role
-          )
-        }
-        onExitSession={() => setSession(null)}
-      />
-
-      {/* OBERE HÄLFTE: Zone A (In-Ear) */}
-      <div className="flex-[58] min-h-0">
-        <MonitoringBoard
-          mode={session.mode}
-          role={session.role}
-          regieFocus={regieFocus}
-          mixerState={mixerState}
-          onAudioUpdate={sendAudioUpdate}
-        />
-      </div>
-
-      {/* UNTERE HÄLFTE: Zone B & C (Raum & Talkback) */}
-      <div className="flex-[42] min-h-0">
-        <RoomControl
-          mode={session.mode}
-          role={session.role}
-          mixerState={mixerState}
-          onAudioUpdate={sendAudioUpdate}
-        />
-      </div>
-    </div>
-  );
-}
+module.exports = { setupWebSocket, broadcastState };
 ```
 
 ## File: backend/index.js
@@ -2537,8 +2375,9 @@ const WebSocket = require('ws');
 const path = require('path');
 const os = require('os');
 const qrcode = require('qrcode-terminal');
-const { setupWebSocket } = require('./src/websocket/socketHandler');
+const { setupWebSocket, broadcastState } = require('./src/websocket/socketHandler');
 const { initOscClient } = require('./src/osc/x32Client');
+const mixerState = require('./src/state/mixerState');
 
 const PORT = 8080;
 
@@ -2577,11 +2416,35 @@ console.log('🎙️ BenSim Soundboard Backend startet');
 console.log('====================================');
 
 const app = express();
-const server = http.createServer(app);
+app.use(express.json());
 
-// Dynamische IP-Abfrage für den QR-Code im Frontend
+const server = http.createServer(app);
+const oscClient = initOscClient();
+const wss = new WebSocket.Server({ server });
+
+// Dynamische IP- & Namens-Abfrage für den Startbildschirm
 app.get('/api/config', (req, res) => {
-  res.json({ ip: getLocalIp(), port: PORT });
+  res.json({
+    ip: getLocalIp(),
+    port: PORT,
+    instructorNames: mixerState.getFullState().instructorNames,
+  });
+});
+
+// Namen direkt vom Startbildschirm aus speichern und an alle verbundenen Clients verteilen
+app.post('/api/names', (req, res) => {
+  const { role, name, names } = req.body || {};
+
+  if (names && typeof names === 'object') {
+    for (const [r, n] of Object.entries(names)) {
+      mixerState.updateInstructorName(r, n);
+    }
+  } else if (role) {
+    mixerState.updateInstructorName(role, name);
+  }
+
+  broadcastState(wss);
+  res.json({ instructorNames: mixerState.getFullState().instructorNames });
 });
 
 const frontendPath = path.join(__dirname, '../frontend/dist');
@@ -2590,9 +2453,6 @@ app.use(express.static(frontendPath));
 app.use((req, res) => {
   res.sendFile(path.join(frontendPath, 'index.html'));
 });
-
-const oscClient = initOscClient();
-const wss = new WebSocket.Server({ server });
 
 wss.on('connection', (ws) => {
   console.log('Neu: Tablet (oder Host) hat sich verbunden.');
@@ -2608,4 +2468,309 @@ server.listen(PORT, '0.0.0.0', () => {
   qrcode.generate(tabletUrl, { small: true });
   console.log('====================================\n');
 });
+```
+
+## File: frontend/src/components/MonitoringBoard.tsx
+```typescript
+import { useState, useEffect } from 'react';
+import type {
+  AppMode,
+  ClientRole,
+  InstructorNames,
+  InstructorRole,
+  MixerState,
+  RegieFocus,
+} from '../types/audio';
+import { DEFAULT_INSTRUCTOR_NAMES } from '../utils/constants';
+import { VerticalFader, type FaderAccent } from './VerticalFader';
+import { InEarMasterColumn } from './InEarMasterColumn';
+
+interface MonitoringBoardProps {
+  mode: AppMode;
+  role: ClientRole;
+  regieFocus: RegieFocus;
+  mixerState: MixerState | null;
+  instructorNames: InstructorNames;
+  onAudioUpdate: (update: any) => void;
+}
+
+const INPUT_CHANNELS = [
+  { id: 'tn1', label: 'TN 1' },
+  { id: 'tn2', label: 'TN 2' },
+  { id: 'tn3', label: 'TN 3' },
+  { id: 'tn4', label: 'TN 4' },
+  { id: 'tn5', label: 'TN 5' },
+  { id: 'tn6', label: 'TN 6' },
+  { id: 'tn7', label: 'TN 7' },
+  { id: 'tn8', label: 'TN 8' },
+  { id: 'raumL', label: 'Raum L' },
+  { id: 'raumR', label: 'Raum R' },
+];
+
+const FOCUS_THEME: Record<
+  RegieFocus,
+  { border: string; accent: FaderAccent; dot: string }
+> = {
+  all: { border: 'border-slate-200', accent: 'indigo', dot: 'text-indigo-600' },
+  'instructor-1': { border: 'border-blue-400', accent: 'blue', dot: 'text-blue-600' },
+  'instructor-2': { border: 'border-emerald-400', accent: 'emerald', dot: 'text-emerald-600' },
+  'instructor-3': { border: 'border-amber-400', accent: 'amber', dot: 'text-amber-600' },
+};
+
+export function MonitoringBoard({
+  mode,
+  role,
+  regieFocus,
+  mixerState,
+  instructorNames,
+  onAudioUpdate,
+}: MonitoringBoardProps) {
+  const [labels, setLabels] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    const savedLabels = localStorage.getItem('bensim_labels_inear');
+    if (savedLabels) {
+      try {
+        setLabels(JSON.parse(savedLabels));
+      } catch (e) {}
+    }
+  }, []);
+
+  const handleLabelChange = (id: string, text: string) => {
+    const newLabels = { ...labels, [id]: text };
+    setLabels(newLabels);
+    localStorage.setItem('bensim_labels_inear', JSON.stringify(newLabels));
+  };
+
+  const effectiveTargetRole: RegieFocus =
+    mode === 'regie' ? regieFocus : (role as InstructorRole);
+
+  const displayInstructor: InstructorRole =
+    effectiveTargetRole === 'all' ? 'instructor-1' : effectiveTargetRole;
+
+  const activeMix = mixerState?.instructors[displayInstructor];
+  const theme = mode === 'regie' ? FOCUS_THEME[regieFocus] : FOCUS_THEME['instructor-1'];
+
+  const displayTrainerName =
+    instructorNames[displayInstructor] || DEFAULT_INSTRUCTOR_NAMES[displayInstructor];
+
+  const zoneSubtitle =
+    mode === 'regie'
+      ? regieFocus === 'all'
+        ? 'Alle 3 Trainer synchron'
+        : `Einzel-Mix: ${displayTrainerName}`
+      : `In-Ear: ${displayTrainerName}`;
+
+  const handleVolumeChange = (id: string, value: number) => {
+    onAudioUpdate({
+      payload: { target: 'channel', targetRole: effectiveTargetRole, id, property: 'volume', value },
+    });
+  };
+
+  const toggleMute = (id: string, currentMuted: boolean) => {
+    onAudioUpdate({
+      payload: { target: 'channel', targetRole: effectiveTargetRole, id, property: 'mute', value: !currentMuted },
+    });
+  };
+
+  const toggleSolo = (id: string, currentSolo: boolean) => {
+    onAudioUpdate({
+      payload: { target: 'channel', targetRole: effectiveTargetRole, id, property: 'solo', value: !currentSolo },
+    });
+  };
+
+  const handleMasterVolume = (targetInstructor: InstructorRole, value: number) => {
+    onAudioUpdate({
+      payload: { target: 'inear_master', targetRole: targetInstructor, property: 'volume', value },
+    });
+  };
+
+  const handleMasterMute = (targetInstructor: InstructorRole, currentMuted: boolean) => {
+    onAudioUpdate({
+      payload: { target: 'inear_master', targetRole: targetInstructor, property: 'mute', value: !currentMuted },
+    });
+  };
+
+  return (
+    <div
+      className={`bg-white rounded-lg shadow-sm border p-2 h-full flex flex-col transition-colors ${
+        mode === 'regie' ? theme.border : 'border-slate-200'
+      }`}
+    >
+      <div className="flex items-center justify-between mb-1.5 shrink-0">
+        <h2 className="text-xs font-extrabold text-slate-700 tracking-wide uppercase leading-none">
+          <span className={`${theme.dot} mr-1.5`}>■</span>Zone A: Monitoring Mix —{' '}
+          <span className="text-slate-900">{zoneSubtitle}</span>
+        </h2>
+      </div>
+
+      <div className="grid grid-cols-5 lg:grid-cols-11 gap-1.5 flex-1 min-h-0">
+        {INPUT_CHANNELS.map((ch) => {
+          const chState = activeMix?.channels[ch.id] || { volume: 0, mute: false, solo: false };
+
+          return (
+            <div
+              key={ch.id}
+              className={`flex flex-col items-center border rounded-lg p-1.5 h-full min-h-0 transition-colors ${
+                chState.solo
+                  ? 'border-amber-400 bg-amber-50/60'
+                  : 'border-slate-200 bg-white'
+              }`}
+            >
+              <div className="w-full text-center mb-1 shrink-0">
+                <div className="text-sm font-black text-slate-900 tracking-tight leading-tight">
+                  {ch.label}
+                </div>
+                <input
+                  type="text"
+                  value={labels[ch.id] || ''}
+                  onChange={(e) => handleLabelChange(ch.id, e.target.value)}
+                  placeholder="Wer?"
+                  className="w-full text-[11px] text-center bg-transparent border-b border-slate-200 mt-0.5 px-1 py-0.5 focus:outline-none focus:border-indigo-500 focus:bg-slate-50 placeholder:text-slate-400 font-bold text-slate-900 transition-colors"
+                />
+              </div>
+
+              <div className="flex-1 w-full min-h-0">
+                <VerticalFader
+                  value={chState.volume}
+                  onChange={(val) => handleVolumeChange(ch.id, val)}
+                  isMuted={chState.mute}
+                  accentColor={theme.accent}
+                  ariaLabel={`${ch.label} Lautstärke`}
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-1 w-full shrink-0 mt-1.5">
+                <button
+                  onClick={() => toggleMute(ch.id, chState.mute)}
+                  title="Mute"
+                  className={`text-xs font-black py-1.5 rounded-md border transition-colors ${
+                    chState.mute
+                      ? 'bg-red-600 text-white border-red-700 shadow-inner'
+                      : 'bg-white border-slate-300 text-slate-800 hover:bg-slate-100 shadow-sm'
+                  }`}
+                >
+                  M
+                </button>
+                <button
+                  onClick={() => toggleSolo(ch.id, chState.solo)}
+                  title="Solo"
+                  className={`text-xs font-black py-1.5 rounded-md border transition-colors ${
+                    chState.solo
+                      ? 'bg-amber-500 text-white border-amber-600 shadow-inner'
+                      : 'bg-white border-slate-300 text-slate-800 hover:bg-slate-100 shadow-sm'
+                  }`}
+                >
+                  S
+                </button>
+              </div>
+            </div>
+          );
+        })}
+
+        <InEarMasterColumn
+          showTripleMaster={mode === 'regie' && regieFocus === 'all'}
+          displayInstructor={displayInstructor}
+          mixerState={mixerState}
+          instructorNames={instructorNames}
+          onMasterVolume={handleMasterVolume}
+          onMasterMute={handleMasterMute}
+        />
+      </div>
+    </div>
+  );
+}
+```
+
+## File: frontend/src/App.tsx
+```typescript
+import { useState } from 'react';
+import type { ClientSession, InstructorRole, RegieFocus } from './types/audio';
+import { DEFAULT_INSTRUCTOR_NAMES } from './utils/constants';
+import { Header } from './components/Header';
+import { MonitoringBoard } from './components/MonitoringBoard';
+import { RoleSelector } from './components/RoleSelector';
+import { RoomControl } from './components/RoomControl';
+import { PocketTalkback } from './components/PocketTalkback';
+import { useOscConnection } from './hooks/useOscConnection';
+
+export default function App() {
+  const [session, setSession] = useState<ClientSession | null>(null);
+  const [regieFocus, setRegieFocus] = useState<RegieFocus>('all');
+
+  const {
+    isConnected,
+    mixerState,
+    sendAudioUpdate,
+    updateInstructorName,
+    claimVideoMaster,
+  } = useOscConnection(session?.role ?? null);
+
+  const instructorNames = mixerState?.instructorNames ?? DEFAULT_INSTRUCTOR_NAMES;
+
+  if (!session) {
+    return <RoleSelector onSelectSession={setSession} />;
+  }
+
+  // Betriebsart 3: Handy / Pocket-PTT
+  if (session.mode === 'pocket-ptt') {
+    return (
+      <PocketTalkback
+        role={session.role as InstructorRole}
+        instructorNames={instructorNames}
+        isConnected={isConnected}
+        onAudioUpdate={sendAudioUpdate}
+        onExit={() => setSession(null)}
+      />
+    );
+  }
+
+  // Betriebsart 1 (Regie-Cockpit) & Betriebsart 2 (Tablet Vollansicht)
+  return (
+    <div className="h-screen w-screen bg-slate-50 text-slate-800 p-1.5 flex flex-col font-sans select-none overflow-hidden gap-1.5">
+      <Header
+        role={session.role}
+        mode={session.mode}
+        regieFocus={regieFocus}
+        onChangeRegieFocus={setRegieFocus}
+        instructorNames={instructorNames}
+        onUpdateInstructorName={updateInstructorName}
+        isConnected={isConnected}
+        onClaimVideoMaster={() =>
+          claimVideoMaster(
+            session.mode === 'regie'
+              ? regieFocus === 'all'
+                ? 'instructor-1'
+                : regieFocus
+              : session.role
+          )
+        }
+        onExitSession={() => setSession(null)}
+      />
+
+      {/* OBERE HÄLFTE: Zone A (In-Ear) */}
+      <div className="flex-[58] min-h-0">
+        <MonitoringBoard
+          mode={session.mode}
+          role={session.role}
+          regieFocus={regieFocus}
+          mixerState={mixerState}
+          instructorNames={instructorNames}
+          onAudioUpdate={sendAudioUpdate}
+        />
+      </div>
+
+      {/* UNTERE HÄLFTE: Zone B & C (Raum & Talkback) */}
+      <div className="flex-[42] min-h-0">
+        <RoomControl
+          mode={session.mode}
+          role={session.role}
+          mixerState={mixerState}
+          instructorNames={instructorNames}
+          onAudioUpdate={sendAudioUpdate}
+        />
+      </div>
+    </div>
+  );
+}
 ```

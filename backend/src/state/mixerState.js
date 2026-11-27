@@ -1,18 +1,24 @@
 // backend/src/state/mixerState.js
-// Zentraler In-Memory-State für Multi-Instruktor-Mixe (I1–I3), Zone B und den exklusiven Regie-Offen-Modus
+// Zentraler In-Memory-State für Multi-Instruktor-Mixe (Trainer 1–3), Zone B, Namen und Regie-Offen-Modus
 
 const INSTRUCTOR_ROLES = ['instructor-1', 'instructor-2', 'instructor-3'];
+const DEFAULT_INSTRUCTOR_NAMES = {
+  'instructor-1': 'Trainer 1',
+  'instructor-2': 'Trainer 2',
+  'instructor-3': 'Trainer 3',
+};
 const MONITORING_CHANNELS = [
   'tn1', 'tn2', 'tn3', 'tn4', 'tn5', 'tn6', 'tn7', 'tn8', 'raumL', 'raumR'
 ];
 const MASTER_OUTPUTS = ['out_vog', 'out_pat1', 'out_pat2', 'out_sound'];
 const VALID_LATCH_ROUTES = ['vog', 'pat1', 'pat2', 'room'];
+const DEFAULT_FADER_VOLUME = 75;
 
 function createDefaultInstructorState() {
   const channels = {};
   for (const ch of MONITORING_CHANNELS) {
     channels[ch] = {
-      volume: 0,
+      volume: DEFAULT_FADER_VOLUME,
       mute: false,
       solo: false,
     };
@@ -20,7 +26,7 @@ function createDefaultInstructorState() {
   return {
     channels,
     master: {
-      volume: 75,
+      volume: DEFAULT_FADER_VOLUME,
       mute: false,
     },
   };
@@ -30,7 +36,7 @@ function createDefaultRoomMasters() {
   const masters = {};
   for (const out of MASTER_OUTPUTS) {
     masters[out] = {
-      volume: 0,
+      volume: DEFAULT_FADER_VOLUME,
       mute: false,
     };
   }
@@ -43,8 +49,9 @@ const state = {
     'instructor-2': createDefaultInstructorState(),
     'instructor-3': createDefaultInstructorState(),
   },
+  instructorNames: { ...DEFAULT_INSTRUCTOR_NAMES },
   roomMasters: createDefaultRoomMasters(),
-  // Exklusives Ziel für den Regie-Offen-Modus (alle Mics I1–I3 offen auf einem Ziel) oder null
+  // Exklusives Ziel für den Regie-Offen-Modus (alle Mics offen auf einem Ziel) oder null
   latchRoute: null,
 };
 
@@ -62,9 +69,17 @@ function resolveTargetRoles(roleOrAll) {
 function getFullState() {
   return {
     instructors: state.instructors,
+    instructorNames: state.instructorNames,
     roomMasters: state.roomMasters,
     latchRoute: state.latchRoute,
   };
+}
+
+function updateInstructorName(role, rawName) {
+  if (!INSTRUCTOR_ROLES.includes(role)) return null;
+  const cleaned = String(rawName ?? '').trim().slice(0, 14);
+  state.instructorNames[role] = cleaned || DEFAULT_INSTRUCTOR_NAMES[role];
+  return state.instructorNames;
 }
 
 function updateChannel(roleOrAll, channelId, property, value) {
@@ -146,7 +161,9 @@ function toggleLatchRoute(route) {
 
 module.exports = {
   INSTRUCTOR_ROLES,
+  DEFAULT_INSTRUCTOR_NAMES,
   getFullState,
+  updateInstructorName,
   updateChannel,
   updateInEarMaster,
   updateRoomMaster,
