@@ -1,58 +1,110 @@
 import { useState, useEffect } from 'react';
-import type { InstructorRole } from '../types/audio';
+import type { ClientSession, InstructorRole } from '../types/audio';
 import QRCode from 'react-qr-code';
 
 interface RoleSelectorProps {
-  onSelectRole: (role: InstructorRole) => void;
+  onSelectSession: (session: ClientSession) => void;
 }
 
-export function RoleSelector({ onSelectRole }: RoleSelectorProps) {
+const INSTRUCTOR_OPTIONS: { id: InstructorRole; label: string; badge: string; accent: string }[] = [
+  { id: 'instructor-1', label: 'Instruktor 1', badge: 'I1', accent: 'bg-blue-100 text-blue-700 border-blue-200' },
+  { id: 'instructor-2', label: 'Instruktor 2', badge: 'I2', accent: 'bg-emerald-100 text-emerald-700 border-emerald-200' },
+  { id: 'instructor-3', label: 'Instruktor 3', badge: 'I3', accent: 'bg-amber-100 text-amber-700 border-amber-200' },
+];
+
+export function RoleSelector({ onSelectSession }: RoleSelectorProps) {
   const [serverUrl, setServerUrl] = useState<string>('');
   const [devMode, setDevMode] = useState(false);
 
   useEffect(() => {
     fetch('/api/config')
-      .then(res => res.json())
-      .then(data => setServerUrl(`http://${data.ip}:${data.port}`))
-      .catch(err => console.error('Konnte Host-IP nicht laden', err));
+      .then((res) => res.json())
+      .then((data) => setServerUrl(`http://${data.ip}:${data.port}`))
+      .catch((err) => console.error('Konnte Host-IP nicht laden', err));
   }, []);
 
   return (
-    <div className="flex items-center justify-center min-h-screen bg-slate-50 p-4 md:p-8">
-      <div className="max-w-5xl w-full bg-white rounded-2xl shadow-xl overflow-hidden flex flex-col md:flex-row border border-slate-200 h-[600px]">
+    <div className="flex items-center justify-center min-h-screen bg-slate-50 p-3 md:p-6">
+      <div className="max-w-5xl w-full bg-white rounded-2xl shadow-xl overflow-hidden flex flex-col md:flex-row border border-slate-200">
+        {/* LINKS: Betriebsart & Rollenwahl */}
+        <div className="flex-1 p-6 md:p-10 flex flex-col justify-center bg-white">
+          <h1 className="text-3xl font-black text-slate-800 mb-1 tracking-tight">BenSim Soundboard</h1>
+          <p className="text-sm text-slate-500 mb-6">
+            Wähle den Regie-Modus für den zentralen Laptop oder deine persönliche Rolle für Tablet / Handy.
+          </p>
 
-        {/* LINKS: Die Rollenwahl */}
-        <div className="flex-1 p-8 md:p-16 flex flex-col justify-center bg-white">
-          <h1 className="text-4xl font-bold text-slate-800 mb-4">BenSim Soundboard</h1>
-          <p className="text-lg text-slate-500 mb-10">Bitte wähle deine Instruktor-Rolle für dieses Gerät.</p>
+          {/* Regie-Cockpit (Geteilter Laptop) */}
+          <button
+            onClick={() => onSelectSession({ role: 'regie', mode: 'regie' })}
+            className="w-full p-4 mb-5 bg-indigo-50 hover:bg-indigo-100 border-2 border-indigo-200 hover:border-indigo-400 text-indigo-900 rounded-xl transition-all flex justify-between items-center group text-left shadow-sm"
+          >
+            <div>
+              <div className="text-lg font-black flex items-center gap-2">
+                <span>🎛️ Regie-Cockpit (Laptop)</span>
+                <span className="text-[10px] font-bold uppercase tracking-wider bg-indigo-600 text-white px-2 py-0.5 rounded-full">
+                  Alle 3 Plätze
+                </span>
+              </div>
+              <div className="text-xs text-indigo-700/80 mt-0.5 font-medium">
+                Sync-First In-Ear (I1–I3), 3 Master-Regler, Einzel-PTT &amp; Offen-Modus
+              </div>
+            </div>
+            <span className="text-indigo-500 font-bold text-xl group-hover:translate-x-1 transition-transform">
+              ➔
+            </span>
+          </button>
 
-          <div className="flex flex-col gap-4">
-            {(['instructor-1', 'instructor-2', 'instructor-3'] as InstructorRole[]).map((role, i) => (
-              <button
-                key={role}
-                onClick={() => onSelectRole(role)}
-                className="p-5 bg-slate-50 hover:bg-indigo-50 border border-slate-200 hover:border-indigo-300 text-slate-700 hover:text-indigo-900 font-semibold text-lg rounded-xl transition-all flex justify-between items-center group"
+          {/* Einzel-Rollen für Tablet & Handy */}
+          <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2">
+            Einzelgeräte (iPad / Smartphone)
+          </div>
+
+          <div className="flex flex-col gap-2.5">
+            {INSTRUCTOR_OPTIONS.map((opt) => (
+              <div
+                key={opt.id}
+                className="flex items-center justify-between gap-2 p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
               >
-                <span>Instruktor {i + 1}</span>
-                <span className="opacity-0 group-hover:opacity-100 transition-opacity text-indigo-500">➔</span>
-              </button>
+                <div className="flex items-center gap-2.5 pl-1">
+                  <span className={`text-xs font-black px-2 py-1 rounded-md border ${opt.accent}`}>
+                    {opt.badge}
+                  </span>
+                  <span className="font-bold text-slate-700 text-base">{opt.label}</span>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => onSelectSession({ role: opt.id, mode: 'tablet' })}
+                    className="px-3.5 py-2 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 font-bold text-xs rounded-lg transition-colors"
+                  >
+                    Tablet (Voll)
+                  </button>
+                  <button
+                    onClick={() => onSelectSession({ role: opt.id, mode: 'pocket-ptt' })}
+                    className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs rounded-lg transition-colors"
+                  >
+                    🎙️ Nur PTT (Handy)
+                  </button>
+                </div>
+              </div>
             ))}
           </div>
         </div>
 
-        {/* RECHTS: System Panel (Medical Light Mode) */}
-        <div className="w-full md:w-[400px] bg-slate-50 text-slate-800 p-8 flex flex-col items-center justify-center relative border-l border-slate-200 shadow-inner">
-          
+        {/* RECHTS: System Panel & QR-Code */}
+        <div className="w-full md:w-[360px] bg-slate-50 text-slate-800 p-6 md:p-8 flex flex-col items-center justify-center relative border-t md:border-t-0 md:border-l border-slate-200 shadow-inner">
           <button
             onClick={() => setDevMode(!devMode)}
-            className="absolute top-6 right-6 text-xs font-mono px-3 py-1 rounded border border-slate-300 text-slate-500 hover:text-slate-800 hover:border-slate-400 hover:bg-white transition-all"
+            className="absolute top-4 right-4 text-[11px] font-mono px-2.5 py-1 rounded border border-slate-300 text-slate-500 hover:text-slate-800 hover:border-slate-400 hover:bg-white transition-all"
           >
             {devMode ? 'UI MODUS' : 'DEV MODUS'}
           </button>
 
           {devMode ? (
-            <div className="w-full h-full flex flex-col justify-center font-mono text-sm space-y-4">
-              <div className="text-indigo-600 font-bold mb-4 text-lg border-b border-slate-200 pb-2"># SYSTEM STATUS</div>
+            <div className="w-full flex flex-col justify-center font-mono text-xs space-y-3 mt-6">
+              <div className="text-indigo-600 font-bold mb-2 text-sm border-b border-slate-200 pb-2">
+                # SYSTEM STATUS
+              </div>
               <div className="flex justify-between items-center">
                 <span className="text-slate-500">Host-IP:</span>
                 <span className="font-semibold">{serverUrl.replace('http://', '') || '...'}</span>
@@ -62,41 +114,39 @@ export function RoleSelector({ onSelectRole }: RoleSelectorProps) {
                 <span className="font-semibold">8080 (TCP)</span>
               </div>
               <div className="flex justify-between items-center">
-                <span className="text-slate-500">OSC Local:</span>
-                <span className="font-semibold">53000 (UDP)</span>
-              </div>
-              <div className="flex justify-between items-center">
                 <span className="text-slate-500">X32 Target:</span>
-                <span className="text-amber-600 font-semibold">192.168.1.100:10024</span>
+                <span className="text-amber-600 font-semibold">192.168.1.100:10023</span>
               </div>
-              
-              <div className="mt-8 p-4 bg-white rounded-lg border border-slate-200 text-indigo-600 space-y-2 shadow-sm">
+              <div className="mt-4 p-3 bg-white rounded-lg border border-slate-200 text-indigo-600 space-y-1.5 shadow-sm">
                 <div>&gt; Express Server läuft.</div>
                 <div>&gt; WebSockets bereit.</div>
-                <div className="animate-pulse">&gt; Warte auf Tablets...</div>
+                <div className="animate-pulse">&gt; Warte auf Clients...</div>
               </div>
             </div>
           ) : (
-            <div className="flex flex-col items-center text-center w-full">
-              <h2 className="text-xl font-semibold mb-2 text-slate-700">Tablet verbinden</h2>
-              <p className="text-slate-500 text-sm mb-8">Scanne den Code mit der Kamera</p>
-              
+            <div className="flex flex-col items-center text-center w-full mt-4 md:mt-0">
+              <h2 className="text-lg font-bold mb-1 text-slate-700">Tablet / Handy verbinden</h2>
+              <p className="text-slate-500 text-xs mb-5">Scanne den Code im WLAN BenSim-Audio</p>
+
               {serverUrl ? (
-                <div className="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 mb-8">
-                  <QRCode value={serverUrl} size={180} className="rounded" />
+                <div className="bg-white p-3.5 rounded-2xl shadow-sm border border-slate-200 mb-5">
+                  <QRCode value={serverUrl} size={168} className="rounded" />
                 </div>
               ) : (
-                <div className="w-[214px] h-[214px] bg-slate-200 rounded-2xl mb-8 animate-pulse" />
+                <div className="w-[196px] h-[196px] bg-slate-200 rounded-2xl mb-5 animate-pulse" />
               )}
-              
-              <div className="w-full bg-white p-3 rounded-lg border border-slate-200 flex items-center justify-between shadow-sm">
-                <span className="text-slate-500 text-xs uppercase tracking-wider font-semibold">Netzwerk IP</span>
-                <span className="font-mono text-indigo-600 font-bold">{serverUrl || 'Lade...'}</span>
+
+              <div className="w-full bg-white p-2.5 rounded-lg border border-slate-200 flex items-center justify-between shadow-sm">
+                <span className="text-slate-500 text-[10px] uppercase tracking-wider font-bold">
+                  Netzwerk IP
+                </span>
+                <span className="font-mono text-xs text-indigo-600 font-bold">
+                  {serverUrl || 'Lade...'}
+                </span>
               </div>
             </div>
           )}
         </div>
-
       </div>
     </div>
   );

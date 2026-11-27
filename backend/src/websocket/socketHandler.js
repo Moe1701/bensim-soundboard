@@ -1,5 +1,8 @@
-// Speichert alle aktiven Verbindungen (welches Tablet hat welche Rolle)
-const connectedClients = new Map(); 
+// backend/src/websocket/socketHandler.js
+const mixerState = require('../state/mixerState');
+
+// Speichert alle aktiven Verbindungen (welcher Client welche Rolle hat)
+const connectedClients = new Map();
 let currentVideoMaster = null; // Speichert, welche Rolle gerade den Video-Mix diktiert
 
 // --- X32 ROUTING MAPS ---
@@ -15,7 +18,7 @@ const CHANNEL_MAP = {
   'raumL': '/ch/09', 'raumR': '/ch/10', 'aux1': '/auxin/01'
 };
 
-// --- NEU: MASTER OUTPUT MAP (ZONE B) ---
+// --- MASTER OUTPUT MAP (ZONE B) ---
 const MASTER_MAP = {
   'out_pat1': '/bus/11',   // In-Ear Schauspieler 1
   'out_pat2': '/bus/12',   // In-Ear Schauspieler 2
@@ -38,6 +41,20 @@ const TALKBACK_DESTINATIONS = {
   'tn': '15'     // Mixbus 15 (Alle TN - falls in Zukunft genutzt)
 };
 
+function broadcastState(wss) {
+  const payload = JSON.stringify({
+    type: 'STATE_SYNC',
+    state: mixerState.getFullState(),
+    videoMaster: currentVideoMaster,
+  });
+
+  wss.clients.forEach((client) => {
+    if (client.readyState === 1) { // WebSocket.OPEN
+      client.send(payload);
+    }
+  });
+}
+
 function setupWebSocket(ws, oscClient, wss) {
   ws.on('message', (message) => {
     try {
@@ -45,76 +62,92 @@ function setupWebSocket(ws, oscClient, wss) {
 
       if (data.type === 'REGISTER_ROLE') {
         connectedClients.set(ws, data.role);
-        console.log(`✅ Registriert: ${data.role}. Aktive Tablets: ${connectedClients.size}`);
+        console.log(`✅ Registriert: ${data.role}. Aktive Clients: ${connectedClients.size}`);
+        // Sofort aktuellen Gesamtzustand an den neuen Client senden
+        ws.send(JSON.stringify({
+          type: 'STATE_SYNC',
+          state: mixerState.getFullState(),
+          videoMaster: currentVideoMaster,
+        }));
         return;
       }
-      
+
       if (data.type === 'CLAIM_VIDEO_MASTER') {
         currentVideoMaster = data.role;
         console.log(`🎥 Video-Regie übernommen durch: ${data.role}`);
-        // Informiere alle Tablets, wer gerade Video-Master ist
-        wss.clients.forEach(client => {
-          if (client.readyState === 1) { // WebSocket.OPEN
-            client.send(JSON.stringify({ type: 'VIDEO_MASTER_UPDATE', masterRole: currentVideoMaster }));
+        wss.clients.forEach((client) => {
+          if (client.readyState === 1) {
+            client.send(JSON.stringify({
+              type: 'VIDEO_MASTER_UPDATE',
+              masterRole: currentVideoMaster,
+            }));
           }
         });
         return;
       }
 
       if (data.type === 'AUDIO_UPDATE') {
-        const role = connectedClients.get(ws);
-        if (!role) return; 
+        const clientRole = connectedClients.get(ws);
+        if (!clientRole) return;
 
-        const { target, id, property, value, route, active } = data.payload;
-        
+        const { target, id, property, value, route, active, targetRole } = data.payload;
+        // Im Regie-Modus kann targetRole ('all' | 'instructor-1'..'instructor-3') explizit mitgegeben werden
+        const effectiveRole = targetRole || clientRole;
+
         // -- ZONE A (MASTER): Gesamtlautstärke des In-Ear Busses --
         if (target === 'inear_master') {
-          const targetBus = ROLE_TO_BUS[role];
-          if (!targetBus) return;
-          
-          if (property === 'volume') {
-            // Regelt den Bus-Masterfader (z.B. /bus/01/mix/fader)
-            oscClient.setFader(`/bus/${targetBus}/mix/fader`, value);
-          } else if (property === 'mute') {
-            oscClient.setMute(`/bus/${targetBus}/mix/on`, value);
+          const updatedRoles = mixerState.updateInEarMaster(effectiveRole, property, value);
+
+          for (const r of updatedRoles) {
+            const targetBus = ROLE_TO_BUS[r];
+            if (!targetBus) continue;
+
+            if (property === 'volume') {
+              oscClient.setFader(`/bus/${targetBus}/mix/fader`, value);
+            } else if (property === 'mute') {
+              oscClient.setMute(`/bus/${targetBus}/mix/on`, value);
+            }
           }
+
+          broadcastState(wss);
+          return;
         }
 
         // -- ZONE A (CHANNELS): MONITORING MIX --
         if (target === 'channel') {
-          const targetBus = ROLE_TO_BUS[role];
-          if (!targetBus) return;
-          
           const basePath = CHANNEL_MAP[id];
           if (!basePath) return;
 
-          if (property === 'mute') {
-            // Mute im eigenen In-Ear Send
-            oscClient.setMute(`${basePath}/mix/${targetBus}/on`, value);
-            // Wenn Video-Master, auch im Main-Mix muten
-            if (role === currentVideoMaster) {
-              oscClient.setMute(`${basePath}/mix/on`, value);
-            }
-          } 
-          else if (property === 'volume') {
-            // Fader für eigenen In-Ear Send
-            oscClient.setFader(`${basePath}/mix/${targetBus}/level`, value);
-            // Wenn Video-Master, Fader-Bewegung auch auf den X32 Main-Fader spiegeln
-            if (role === currentVideoMaster) {
-              oscClient.setFader(`${basePath}/mix/fader`, value);
-            }
-          }
-          else if (property === 'solo') {
-            console.log(`🎧 Solo-Modus [${role}] für ${id} -> ${value ? 'AN' : 'AUS'}`);
-            
-            for (const [chanId, chanPath] of Object.entries(CHANNEL_MAP)) {
-              if (chanId !== id) {
-                oscClient.setMute(`${chanPath}/mix/${targetBus}/on`, value);
-              } else if (value === true) {
-                oscClient.setMute(`${chanPath}/mix/${targetBus}/on`, false);
+          const updatedRoles = mixerState.updateChannel(effectiveRole, id, property, value);
+
+          for (const r of updatedRoles) {
+            const targetBus = ROLE_TO_BUS[r];
+            if (!targetBus) continue;
+
+            if (property === 'mute') {
+              oscClient.setMute(`${basePath}/mix/${targetBus}/on`, value);
+              if (r === currentVideoMaster) {
+                oscClient.setMute(`${basePath}/mix/on`, value);
+              }
+            } else if (property === 'volume') {
+              oscClient.setFader(`${basePath}/mix/${targetBus}/level`, value);
+              if (r === currentVideoMaster) {
+                oscClient.setFader(`${basePath}/mix/fader`, value);
+              }
+            } else if (property === 'solo') {
+              console.log(`🎧 Solo-Modus [${r}] für ${id} -> ${value ? 'AN' : 'AUS'}`);
+              for (const [chanId, chanPath] of Object.entries(CHANNEL_MAP)) {
+                if (chanId !== id) {
+                  oscClient.setMute(`${chanPath}/mix/${targetBus}/on`, value);
+                } else if (value === true) {
+                  oscClient.setMute(`${chanPath}/mix/${targetBus}/on`, false);
+                }
               }
             }
           }
+
+          broadcastState(wss);
+          return;
         }
 
         // -- ZONE B: MASTER OUTPUTS (RAUM & SCHAUSPIELER) --
@@ -122,28 +155,65 @@ function setupWebSocket(ws, oscClient, wss) {
           const basePath = MASTER_MAP[id];
           if (!basePath) return;
 
-          // Bei Bussen und Main LR heißt der Fader-Pfad '/mix/fader' (nicht '/mix/level' wie bei Sends)
+          mixerState.updateRoomMaster(id, property, value);
+
           if (property === 'mute') {
             oscClient.setMute(`${basePath}/mix/on`, value);
             console.log(`🎚️ Master Mute -> ${id} = ${value ? 'STUMM' : 'AN'}`);
-          } 
-          else if (property === 'volume') {
+          } else if (property === 'volume') {
             oscClient.setFader(`${basePath}/mix/fader`, value);
           }
+
+          broadcastState(wss);
+          return;
         }
 
-        // -- ZONE C: TALKBACK MATRIX (PTT) --
+        // -- ZONE C (EINZEL-PTT): TALKBACK MATRIX --
         if (target === 'talkback') {
-          console.log(`🎙️ Talkback [${role}] -> Route: ${route}, Status: ${active ? 'AN' : 'AUS'}`);
-          
-          const micChannel = INSTRUCTOR_MICS[role];
+          const micRole = targetRole || clientRole;
+          const micChannel = INSTRUCTOR_MICS[micRole];
           const destBus = TALKBACK_DESTINATIONS[route];
 
+          console.log(`🎙️ Talkback [${micRole}] -> Route: ${route}, Status: ${active ? 'AN' : 'AUS'}`);
+
           if (micChannel && destBus) {
-            oscClient.setMute(`${micChannel}/mix/${destBus}/on`, !active); 
+            oscClient.setMute(`${micChannel}/mix/${destBus}/on`, !active);
           } else {
-            console.warn(`⚠️ Talkback-Ziel '${route}' oder Mikrofon für '${role}' nicht in der Map definiert!`);
+            console.warn(`⚠️ Talkback-Ziel '${route}' oder Mikrofon für '${micRole}' nicht in der Map definiert!`);
           }
+          return;
+        }
+
+        // -- ZONE C (OFFEN-MODUS / LATCH): ALLE MICS I1-I3 EXKLUSIV AUF EIN ZIEL --
+        if (target === 'talkback_latch') {
+          const result = mixerState.toggleLatchRoute(route);
+          if (!result) return;
+
+          // Vorheriges Ziel für alle 3 Instruktor-Mikrofone schließen
+          if (result.previousRoute) {
+            const prevBus = TALKBACK_DESTINATIONS[result.previousRoute];
+            if (prevBus) {
+              for (const r of result.roles) {
+                const micChannel = INSTRUCTOR_MICS[r];
+                if (micChannel) oscClient.setMute(`${micChannel}/mix/${prevBus}/on`, true);
+              }
+            }
+          }
+
+          // Neues Ziel für alle 3 Instruktor-Mikrofone öffnen
+          if (result.activeRoute) {
+            const nextBus = TALKBACK_DESTINATIONS[result.activeRoute];
+            if (nextBus) {
+              for (const r of result.roles) {
+                const micChannel = INSTRUCTOR_MICS[r];
+                if (micChannel) oscClient.setMute(`${micChannel}/mix/${nextBus}/on`, false);
+              }
+            }
+          }
+
+          console.log(`🔓 Offen-Modus (Alle Mics): ${result.activeRoute || 'GESCHLOSSEN'}`);
+          broadcastState(wss);
+          return;
         }
       }
 
